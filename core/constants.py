@@ -17,7 +17,7 @@
 """
 
 APP_NAME = "jm2pdf"
-APP_VERSION = "2.4.3"
+APP_VERSION = "2.4.4"
 
 # 项目信息（帮助页展示用）
 APP_AUTHOR = "WisadelZ"
@@ -25,6 +25,13 @@ PROJECT_URL = "https://github.com/WisadelZ/jm2pdf"
 ISSUES_URL = PROJECT_URL + "/issues"
 LICENSE_NAME = "GPL-3.0-or-later"
 LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+
+# 软件更新：GitHub Release 仓库与发布页（仅作兜底，正常以更新清单为准）
+UPDATE_REPO = "WisadelZ/jm2pdf"
+UPDATE_RELEASES_URL = PROJECT_URL + "/releases"
+# 更新清单（私有域名上的 update.json）：镜像加速节点、网盘链接、各平台 Release 页
+# 结构、字段规则与拼接方式见仓库外层的《UPDATE-JSON.md》
+UPDATE_MANIFEST_URL = "http://getproxy.wisadelz.cn/update.json"
 
 # 默认窗口尺寸
 WINDOW_WIDTH = 660
@@ -45,7 +52,6 @@ ROUTE_ACCOUNT = "/account"
 ROUTE_FAVORITE = "/favorite"
 ROUTE_SETTINGS = "/settings"
 ROUTE_EXPLORER = "/explorer"
-ROUTE_HELP = "/help"
 ROUTE_ALBUM = "/album"
 
 # 界面字体：微软雅黑 UI（Windows 10/11 自带），保证中英文混排字重均匀

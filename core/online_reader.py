@@ -50,6 +50,7 @@ class OnlineAlbum:
 
     kind = "images"
     numbered_pages = True          # 右下角显示「当前页/总页数」而不是图片名
+    online = True                  # 阅读层据此提供「切换加载源」按钮
 
     def __init__(self, conf, album_id):
         try:

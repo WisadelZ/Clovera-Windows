@@ -138,6 +138,7 @@ class FavoritePage:
                 title=ft.Text(self.t("favorite_title")),
                 leading=app.nav_leading(),
                 leading_width=APPBAR_LEADING_WIDTH,
+                actions=[app.source_button()],
             ),
             controls=[ft.Stack([self.content_box, self.overlay], expand=True)],
             padding=12,

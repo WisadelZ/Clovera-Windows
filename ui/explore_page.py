@@ -33,8 +33,9 @@
 import flet as ft
 
 from core import explore
+from core import sources
 from core.constants import (COLOR_ERR, COLOR_IDLE, COLOR_OK, ROUTE_ACCOUNT, ROUTE_DOWNLOAD,
-                            ROUTE_EXPLORER, ROUTE_HELP, ROUTE_MAIN, ROUTE_SETTINGS)
+                            ROUTE_EXPLORER, ROUTE_MAIN, ROUTE_SETTINGS)
 from core.downloader import fetch_covers
 
 # 单个格子的封面尺寸（3:4），尺寸固定以便按窗口宽度自动换行
@@ -81,6 +82,7 @@ class ExplorePage:
     def __init__(self, app):
         self.app = app
         self.client = None
+        self.client_epoch = -1      # 建上面这个客户端时的加载源代次（切源后重建）
         self.keyword = ""
         self.mode = explore.DEFAULT_MODE
         self.sort = explore.DEFAULT_SORT
@@ -194,19 +196,23 @@ class ExplorePage:
         return ft.Row([control], alignment=ft.MainAxisAlignment.CENTER)
 
     def _build_toolbar(self):
-        """顶栏菜单：下载 / 账号 / 资源管理器 / 帮助 / 设置。"""
+        """顶栏菜单：下载 / 资源管理器 / 账号 / 设置。
+
+        顺序与安卓端底部导航一致（探索 → 下载 → 资源管理器 → 账号）：
+        探索页本身就是首页，所以这里从「下载」开始，设置排在最后。
+        """
         app = self.app
         return ft.Row([
             ft.OutlinedButton(self.t("btn_download"), icon=ft.Icons.DOWNLOAD,
                               on_click=lambda e: app.navigate(ROUTE_DOWNLOAD)),
-            ft.OutlinedButton(self.t("btn_account"), icon=ft.Icons.PERSON_OUTLINE,
-                              on_click=lambda e: app.navigate(ROUTE_ACCOUNT)),
             ft.OutlinedButton(self.t("btn_explorer"), icon=ft.Icons.FOLDER_OPEN,
                               on_click=lambda e: app.navigate(ROUTE_EXPLORER)),
-            ft.OutlinedButton(self.t("btn_help"), icon=ft.Icons.HELP_OUTLINE,
-                              on_click=lambda e: app.navigate(ROUTE_HELP)),
+            ft.OutlinedButton(self.t("btn_account"), icon=ft.Icons.PERSON_OUTLINE,
+                              on_click=lambda e: app.navigate(ROUTE_ACCOUNT)),
             ft.OutlinedButton(self.t("btn_settings"), icon=ft.Icons.SETTINGS,
                               on_click=lambda e: app.navigate(ROUTE_SETTINGS)),
+            ft.Container(expand=True),
+            app.source_button(),
         ], spacing=8, alignment=ft.MainAxisAlignment.START)
 
     def _apply_layout(self):
@@ -525,8 +531,10 @@ class ExplorePage:
             lib_page = (self.ui_page - 1) // UI_PAGES_PER_LIB_PAGE + 1
             items = self.page_cache.get(lib_page)
             if items is None:
-                if self.client is None:
+                if self.client is None or self.client_epoch != sources.epoch():
+                    # 换了加载源就重建客户端，新请求才会走新选中的源
                     self.client = explore.new_client(self.app.conf)
+                    self.client_epoch = sources.epoch()
                 page = explore.search(self.client, self.mode, self.keyword, lib_page,
                                       self.sort, self.time)
                 items = explore.to_items(page)

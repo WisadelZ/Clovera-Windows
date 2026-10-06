@@ -47,7 +47,6 @@ _STRINGS = {
         "btn_account": "账号",
         "btn_explore": "探索",
         "btn_explorer": "资源管理器",
-        "btn_help": "帮助",
         "btn_settings": "设置",
 
         # 主页 - 下载任务
@@ -217,6 +216,62 @@ _STRINGS = {
         "btn_clear_cache": "清除缓存",
         "status_cache_cleared": "缓存已清除",
 
+        # 浏览设置
+        "section_browse": "浏览设置",
+        "desc_browse": "控制进入本子详情页时的默认行为。",
+        "switch_preview_pages": "预览前五页",
+        "status_preview_on": "已开启：进入详情页自动加载前五页预览",
+        "status_preview_off": "已关闭：进入详情页不再自动加载预览",
+
+        # 资源管理器：视图与筛选
+        "explorer_view_list": "列表视图",
+        "explorer_view_grid": "方格视图",
+        "explorer_filter_all": "全部",
+        "explorer_filter_pdf": "PDF",
+        "explorer_filter_folder": "文件夹",
+        "explorer_switch_hint": "当前：{current}，点击切换",
+
+        # 软件更新
+        "section_update": "软件更新",
+        "desc_update": "手动检查是否有新版本；开启自动更新后，每次启动都会自动检查并提示。",
+        "btn_check_update": "检查更新",
+        "label_update_channel": "更新通道",
+        "update_channel_stable": "稳定版",
+        "update_channel_beta": "公测版",
+        "switch_auto_update": "自动更新",
+        "status_update_checking": "正在检查更新...",
+        "status_update_channel_saved": "更新通道已切换为「{channel}」",
+        "status_auto_update_on": "已开启自动更新：下次启动时自动检查",
+        "status_auto_update_off": "已关闭自动更新",
+        "update_check_failed": "检查更新失败：{error}",
+        "update_no_update_body": "当前已是最新版本（v{version}）。",
+        "update_found_title": "发现新版本",
+        "update_found_body": "当前版本：v{current}\n最新版本：v{latest}\n\n是否立即下载并更新？",
+        "btn_update_now": "立即更新",
+        "update_pick_source_title": "请选择下载路径",
+        "btn_retest": "重新测速",
+        "update_testing": "正在测速...",
+        "update_release_label": "GitHub Release",
+        "update_progress_title": "正在下载更新",
+        "update_progress_body": "正在从 {source} 下载 v{version} ...",
+        "update_restart_hint": "下载完成后程序会自动重启并完成更新，请勿手动关闭窗口。",
+        "update_progress_text": "已下载 {done} / {total}",
+        "update_failed_title": "更新失败",
+        "update_failed_body": "下载更新失败：{error}",
+        "update_script_body": "自动替换失败（{error}），已生成替换脚本：\n{path}\n\n双击它即可完成更新。",
+        "update_relaunch_failed": "新版已就位，但自动重启失败。请手动打开：\n{path}",
+        "update_ready_title": "更新已就绪",
+        "update_ready_body": "新版本 v{version} 已下载完成，程序将自动重启以完成更新。",
+        "update_dev_body": "开发模式（源码运行）下不执行自动替换。\n新版本已下载到：\n{path}",
+        "update_no_source_title": "更新源不可用",
+        "update_no_source_body": "所有更新源当前都不可用或响应过慢。请稍后重试，或前往 GitHub Release 自行下载。",
+        "btn_open_release": "前往 Release 下载",
+        "status_update_cancelled": "已取消检查更新",
+        "status_update_background": "更新将在后台继续下载",
+        "btn_stop_update": "停止更新",
+        "btn_background_update": "后台更新",
+        "status_update_stopped": "已停止下载更新",
+
         # 导入 / 导出
         "export_dialog_title": "导出配置",
         "import_dialog_title": "选择要导入的配置文件",
@@ -263,6 +318,9 @@ _STRINGS = {
         "browse_render_failed": "该页无法显示",
         "browse_switch_vertical": "切换为竖式浏览",
         "browse_switch_horizontal": "切换为横式浏览",
+        "btn_save_page": "保存当前页",
+        "status_saved_page": "已保存 {name}",
+        "save_page_failed": "保存失败：{error}",
         "status_browsing": "正在浏览 {name}",
         "status_opened": "已打开 {name}",
         "status_open_failed": "打开失败：{error}",
@@ -288,8 +346,8 @@ _STRINGS = {
         "meta_pages": "页数",
         "meta_chapter": "章节序号",
 
-        # 帮助页
-        "help_title": "帮助",
+        # 设置页底部的「关于」（原帮助页内容）
+        "about_title": "关于",
         "help_version": "版本",
         "help_author": "作者",
         "help_project": "项目地址",
@@ -344,6 +402,17 @@ _STRINGS = {
         "btn_close": "关闭",
         "status_added_queue": "已加入下载列表：{ids}",
         "status_task_running": "有任务正在进行，请等当前下载完成",
+
+        # 加载源（切换 API 域名节点）
+        "btn_source_switch": "切换加载源",
+        "source_dialog_title": "切换加载源",
+        "source_node": "节点 {index}",
+        "btn_source_test": "延迟测试",
+        "source_testing": "正在测速…",
+        "source_tested": "测速完成：共 {count} 个可用节点",
+        "source_switched": "已切换到节点 {index}",
+        "source_empty": "当前没有可用的加载源，请稍后重试",
+        "btn_exit": "退出",
 
         # 账号页
         "account_title": "账号",
@@ -430,7 +499,6 @@ _STRINGS = {
         "btn_account": "帳號",
         "btn_explore": "探索",
         "btn_explorer": "資源管理器",
-        "btn_help": "幫助",
         "btn_settings": "設定",
 
         "label_ids": "本子 ID",
@@ -591,6 +659,62 @@ _STRINGS = {
         "btn_clear_cache": "清除快取",
         "status_cache_cleared": "快取已清除",
 
+        # 瀏覽設定
+        "section_browse": "瀏覽設定",
+        "desc_browse": "控制進入本子詳情頁時的預設行為。",
+        "switch_preview_pages": "預覽前五頁",
+        "status_preview_on": "已開啟：進入詳情頁自動載入前五頁預覽",
+        "status_preview_off": "已關閉：進入詳情頁不再自動載入預覽",
+
+        # 資源管理器：檢視與篩選
+        "explorer_view_list": "清單檢視",
+        "explorer_view_grid": "方格檢視",
+        "explorer_filter_all": "全部",
+        "explorer_filter_pdf": "PDF",
+        "explorer_filter_folder": "資料夾",
+        "explorer_switch_hint": "目前：{current}，點擊切換",
+
+        # 軟體更新
+        "section_update": "軟體更新",
+        "desc_update": "手動檢查是否有新版本；開啟自動更新後，每次啟動都會自動檢查並提示。",
+        "btn_check_update": "檢查更新",
+        "label_update_channel": "更新通道",
+        "update_channel_stable": "穩定版",
+        "update_channel_beta": "公測版",
+        "switch_auto_update": "自動更新",
+        "status_update_checking": "正在檢查更新...",
+        "status_update_channel_saved": "更新通道已切換為「{channel}」",
+        "status_auto_update_on": "已開啟自動更新：下次啟動時自動檢查",
+        "status_auto_update_off": "已關閉自動更新",
+        "update_check_failed": "檢查更新失敗：{error}",
+        "update_no_update_body": "目前已是最新版本（v{version}）。",
+        "update_found_title": "發現新版本",
+        "update_found_body": "目前版本：v{current}\n最新版本：v{latest}\n\n是否立即下載並更新？",
+        "btn_update_now": "立即更新",
+        "update_pick_source_title": "請選擇下載路徑",
+        "btn_retest": "重新測速",
+        "update_testing": "正在測速...",
+        "update_release_label": "GitHub Release",
+        "update_progress_title": "正在下載更新",
+        "update_progress_body": "正在從 {source} 下載 v{version} ...",
+        "update_restart_hint": "下載完成後程式會自動重啟並完成更新，請勿手動關閉視窗。",
+        "update_progress_text": "已下載 {done} / {total}",
+        "update_failed_title": "更新失敗",
+        "update_failed_body": "下載更新失敗：{error}",
+        "update_script_body": "自動替換失敗（{error}），已產生替換腳本：\n{path}\n\n連按兩下即可完成更新。",
+        "update_relaunch_failed": "新版已就位，但自動重啟失敗。請手動開啟：\n{path}",
+        "update_ready_title": "更新已就緒",
+        "update_ready_body": "新版本 v{version} 已下載完成，程式將自動重啟以完成更新。",
+        "update_dev_body": "開發模式（原始碼執行）下不執行自動替換。\n新版本已下載到：\n{path}",
+        "update_no_source_title": "更新來源不可用",
+        "update_no_source_body": "所有更新來源目前都不可用或回應過慢。請稍後重試，或前往 GitHub Release 自行下載。",
+        "btn_open_release": "前往 Release 下載",
+        "status_update_cancelled": "已取消檢查更新",
+        "status_update_background": "更新將在背景下載",
+        "btn_stop_update": "停止更新",
+        "btn_background_update": "背景下載",
+        "status_update_stopped": "已停止下載更新",
+
         "export_dialog_title": "匯出設定",
         "import_dialog_title": "選擇要匯入的設定檔",
         "export_file_name": "conf.yml",
@@ -636,6 +760,9 @@ _STRINGS = {
         "browse_render_failed": "該頁無法顯示",
         "browse_switch_vertical": "切換為豎式瀏覽",
         "browse_switch_horizontal": "切換為橫式瀏覽",
+        "btn_save_page": "儲存目前頁",
+        "status_saved_page": "已儲存 {name}",
+        "save_page_failed": "儲存失敗：{error}",
         "status_browsing": "正在瀏覽 {name}",
         "status_opened": "已開啟 {name}",
         "status_open_failed": "開啟失敗：{error}",
@@ -661,8 +788,8 @@ _STRINGS = {
         "meta_pages": "頁數",
         "meta_chapter": "章節序號",
 
-        # 說明頁
-        "help_title": "說明",
+        # 設定頁底部的「關於」（原說明頁內容）
+        "about_title": "關於",
         "help_version": "版本",
         "help_author": "作者",
         "help_project": "專案位址",
@@ -717,6 +844,17 @@ _STRINGS = {
         "btn_close": "關閉",
         "status_added_queue": "已加入下載清單：{ids}",
         "status_task_running": "有任務正在進行，請等目前下載完成",
+
+        # 載入來源（切換 API 網域節點）
+        "btn_source_switch": "切換載入來源",
+        "source_dialog_title": "切換載入來源",
+        "source_node": "節點 {index}",
+        "btn_source_test": "延遲測試",
+        "source_testing": "正在測速…",
+        "source_tested": "測速完成：共 {count} 個可用節點",
+        "source_switched": "已切換到節點 {index}",
+        "source_empty": "目前沒有可用的載入來源，請稍後重試",
+        "btn_exit": "結束",
 
         # 帳號頁
         "account_title": "帳號",
@@ -803,7 +941,6 @@ _STRINGS = {
         "btn_account": "Account",
         "btn_explore": "Explore",
         "btn_explorer": "Explorer",
-        "btn_help": "Help",
         "btn_settings": "Settings",
 
         "label_ids": "Comic ID",
@@ -966,6 +1103,70 @@ _STRINGS = {
         "btn_clear_cache": "Clear Cache",
         "status_cache_cleared": "Cache cleared",
 
+        # Browsing
+        "section_browse": "Browsing",
+        "desc_browse": "Controls the default behavior when opening a comic's detail page.",
+        "switch_preview_pages": "Preview first five pages",
+        "status_preview_on": "Enabled: the first five pages load automatically on the detail page",
+        "status_preview_off": "Disabled: previews no longer load automatically",
+
+        # Explorer: view mode & type filter
+        "explorer_view_list": "List view",
+        "explorer_view_grid": "Grid view",
+        "explorer_filter_all": "All",
+        "explorer_filter_pdf": "PDF",
+        "explorer_filter_folder": "Folder",
+        "explorer_switch_hint": "Now: {current} - click to switch",
+
+        # Software update
+        "section_update": "Software Update",
+        "desc_update": "Check for a new version manually, or turn on auto update to check and "
+                       "prompt on every launch.",
+        "btn_check_update": "Check for Updates",
+        "label_update_channel": "Update channel",
+        "update_channel_stable": "Stable",
+        "update_channel_beta": "Beta",
+        "switch_auto_update": "Auto update",
+        "status_update_checking": "Checking for updates...",
+        "status_update_channel_saved": "Update channel switched to \"{channel}\"",
+        "status_auto_update_on": "Auto update enabled: it will check on the next launch",
+        "status_auto_update_off": "Auto update disabled",
+        "update_check_failed": "Failed to check for updates: {error}",
+        "update_no_update_body": "You are already on the latest version (v{version}).",
+        "update_found_title": "New version available",
+        "update_found_body": "Current version: v{current}\nLatest version: v{latest}\n\n"
+                             "Download and update now?",
+        "btn_update_now": "Update now",
+        "update_pick_source_title": "Choose a download source",
+        "btn_retest": "Retest",
+        "update_testing": "Testing...",
+        "update_release_label": "GitHub Release",
+        "update_progress_title": "Downloading update",
+        "update_progress_body": "Downloading v{version} from {source} ...",
+        "update_restart_hint": "The app will restart automatically to finish updating. "
+                               "Please do not close the window.",
+        "update_progress_text": "{done} / {total} downloaded",
+        "update_failed_title": "Update failed",
+        "update_failed_body": "Failed to download the update: {error}",
+        "update_script_body": "Automatic replacement failed ({error}). A script has been "
+                              "created:\n{path}\n\nDouble-click it to finish updating.",
+        "update_relaunch_failed": "The new version is in place, but it could not be started "
+                                  "automatically. Please open it manually:\n{path}",
+        "update_ready_title": "Update ready",
+        "update_ready_body": "v{version} has been downloaded. The app will restart to finish "
+                             "the update.",
+        "update_dev_body": "Auto replacement is skipped in development mode (running from source)."
+                           "\nThe new version was saved to:\n{path}",
+        "update_no_source_title": "Update source unavailable",
+        "update_no_source_body": "All update sources are currently unavailable or too slow. "
+                                 "Please retry later, or download it from GitHub Releases.",
+        "btn_open_release": "Open GitHub Releases",
+        "status_update_cancelled": "Update check canceled",
+        "status_update_background": "The update keeps downloading in the background",
+        "btn_stop_update": "Stop update",
+        "btn_background_update": "Update in background",
+        "status_update_stopped": "Update download stopped",
+
         "export_dialog_title": "Export Configuration",
         "import_dialog_title": "Select a configuration file to import",
         "export_file_name": "conf.yml",
@@ -1011,6 +1212,9 @@ _STRINGS = {
         "browse_render_failed": "This page cannot be displayed",
         "browse_switch_vertical": "Switch to vertical view",
         "browse_switch_horizontal": "Switch to horizontal view",
+        "btn_save_page": "Save current page",
+        "status_saved_page": "Saved {name}",
+        "save_page_failed": "Save failed: {error}",
         "status_browsing": "Browsing {name}",
         "status_opened": "Opened {name}",
         "status_open_failed": "Failed to open: {error}",
@@ -1038,8 +1242,8 @@ _STRINGS = {
         "meta_pages": "Pages",
         "meta_chapter": "Chapter No.",
 
-        # Help
-        "help_title": "Help",
+        # About (moved to the bottom of the settings page)
+        "about_title": "About",
         "help_version": "Version",
         "help_author": "Author",
         "help_project": "Project",
@@ -1098,6 +1302,17 @@ _STRINGS = {
         "btn_close": "Close",
         "status_added_queue": "Added to the download list: {ids}",
         "status_task_running": "A task is running, please wait for it to finish",
+
+        # Loading source (API domain node)
+        "btn_source_switch": "Switch loading source",
+        "source_dialog_title": "Switch loading source",
+        "source_node": "Node {index}",
+        "btn_source_test": "Latency test",
+        "source_testing": "Testing latency...",
+        "source_tested": "Test finished: {count} node(s) available",
+        "source_switched": "Switched to node {index}",
+        "source_empty": "No loading source is available now, please try again later",
+        "btn_exit": "Exit",
 
         # Account page
         "account_title": "Account",

@@ -21,7 +21,13 @@
 
 import copy
 import logging
+import os
+import shutil
+import subprocess
+import sys
 import threading
+import time
+import webbrowser
 
 import flet as ft
 import jmcomic
@@ -31,11 +37,14 @@ from core import account as account_store
 from core import checkin
 from core import config as conf_mod
 from core import favorite
+from core import sources as sources_mod
+from core import updater
 from core.config import THEME_MODES
 from core.constants import (APP_VERSION, COLOR_ERR, COLOR_IDLE, COLOR_OK,
                             ROUTE_ACCOUNT, ROUTE_ALBUM, ROUTE_DOWNLOAD, ROUTE_EXPLORER,
-                            ROUTE_FAVORITE, ROUTE_HELP, ROUTE_MAIN, ROUTE_SETTINGS,
-                            ROUTE_TASKS, UI_FONT_FAMILY, WINDOW_HEIGHT, WINDOW_MIN_HEIGHT,
+                            ROUTE_FAVORITE, ROUTE_MAIN, ROUTE_SETTINGS,
+                            ROUTE_TASKS, UI_FONT_FAMILY, UPDATE_RELEASES_URL,
+                            WINDOW_HEIGHT, WINDOW_MIN_HEIGHT,
                             WINDOW_MIN_WIDTH, WINDOW_WIDTH)
 from core.downloader import (album_url, build_option, fetch_cover, fetch_covers,
                              fetch_image_bytes, fresh_login_client, reset_session_client)
@@ -46,7 +55,6 @@ from ui.album_page import AlbumPage
 from ui.explore_page import ExplorePage
 from ui.explorer_page import ExplorerPage
 from ui.favorite_page import FavoritePage
-from ui.help_page import HelpPage
 from ui.main_page import MainPage
 from ui.settings_page import SettingsPage
 from ui.task_page import TaskPage
@@ -54,6 +62,118 @@ from utils.helpers import parse_ids
 from utils.i18n import LANGUAGE_NAMES, LANGUAGES, I18n
 
 MAX_LOG_LINES = 500
+
+# 更新相关：弹窗统一限宽限高，内容多时内部滚动
+UPDATE_DIALOG_WIDTH = 420
+UPDATE_DIALOG_MAX_HEIGHT = 300
+# 加载源弹窗：同样限宽限高，节点多时内部滚动
+SOURCE_DIALOG_WIDTH = 320
+SOURCE_DIALOG_MAX_HEIGHT = 240
+# 启动后延迟多久做自动检查（等界面完全起来再用后台线程检查，避免抢首帧）
+AUTO_UPDATE_DELAY = 2.5
+# 进度刷新最小间隔（秒），避免高频 page.update() 拖慢界面
+UPDATE_PROGRESS_INTERVAL = 0.2
+# 更新过程里的临时文件后缀（下载完再改名为正式 exe）
+UPDATE_TEMP_SUFFIX = ".download"
+# 自我替换时旧 exe 的暂存后缀（进程活着时删不掉，留到下次启动清理）
+UPDATE_OLD_SUFFIX = ".old"
+# 新版先落到这个名字（与正在运行的 exe 无关），确认完整后再放回原名
+UPDATE_STAGED_NAME = "jm2pdf-new.exe"
+# 启动替换脚本后多久强制退出本进程（秒）
+UPDATE_EXIT_DELAY = 0.5
+
+# 替换脚本（**仅兜底**）：正常情况下更新由程序自己用文件操作完成替换（见 _apply_update），
+# 只有那一步失败时才落这个脚本，请用户双击运行：等本进程退出 → 改名成正式 exe → 启动新版。
+#
+# 注意（踩过坑）：这个模板是用 Python 的 `%` 格式化的，脚本里的批处理变量必须写成 `%%名字%%`，
+# 直接写 `%名字%` 会让格式化抛异常 —— 结果是脚本文件被创建成**空文件**、整个更新流程静默失败。
+# 另外批处理只认 CRLF 换行，落盘前统一换行符（见 _write_update_script）。
+_UPDATE_BAT = """@echo off
+setlocal
+set /a waited=0
+:wait
+tasklist /fi "PID eq %(pid)d" 2>nul | find "%(pid)d" >nul
+if errorlevel 1 goto move
+set /a waited+=1
+if %%waited%% GEQ 60 goto move
+ping -n 2 127.0.0.1 >nul
+goto wait
+:move
+set /a tries=0
+:move_try
+move /y "%(new)s" "%(target)s" >nul 2>nul
+if not exist "%(new)s" goto run
+set /a tries+=1
+if %%tries%% GEQ 60 goto run
+ping -n 2 127.0.0.1 >nul
+goto move_try
+:run
+if not exist "%(target)s" goto keepold
+start "" "%(target)s"
+if /i not "%(old)s"=="%(target)s" del /f /q "%(old)s" >nul 2>nul
+goto done
+:keepold
+if /i not "%(old)s"=="%(target)s" if exist "%(old)s" start "" "%(old)s"
+:done
+del /f /q "%%~f0"
+"""
+
+
+def _human_size(size):
+    """字节数转成便于阅读的字符串（进度条用）。"""
+    try:
+        value = float(size)
+    except (TypeError, ValueError):
+        return "?"
+    for unit in ("B", "KB", "MB"):
+        if value < 1024:
+            return ("%.0f %s" if unit == "B" else "%.1f %s") % (value, unit)
+        value /= 1024
+    return "%.2f GB" % value
+
+
+def _clean_update_leftovers():
+    """启动时清理自我替换留下的残留（`<exe>.old` 与没下完的 `*.download`）。
+
+    正在运行的 exe 自己删不掉（Windows 拒绝删除运行中的映像），但**改名可以** ——
+    更新时先把旧 exe 改名为 `<exe>.old`，那个文件会一直留到本进程退出，
+    所以只能等下一次启动时由这里顺手清掉。
+    """
+    app_dir = conf_mod.app_dir()
+    exe_name = os.path.basename(os.path.abspath(sys.executable))
+    keep_out = {exe_name + UPDATE_OLD_SUFFIX, UPDATE_STAGED_NAME}
+    try:
+        entries = os.listdir(app_dir)
+    except OSError:
+        return
+    for name in entries:
+        if name not in keep_out and not name.endswith(UPDATE_TEMP_SUFFIX):
+            continue
+        try:
+            os.remove(os.path.join(app_dir, name))
+        except OSError:
+            pass
+
+
+def _launch_detached(path):
+    """以与本进程无关的方式启动一个程序（自我替换后拉起新版用）。
+
+    先试 CreateProcess（DETACHED_PROCESS，不留控制台窗口），失败再退到 ShellExecute
+    （`os.startfile`，等同于双击）—— 两条路都走不通才算失败。
+    """
+    try:
+        subprocess.Popen([path], cwd=os.path.dirname(path),
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+                         close_fds=True)
+        return True
+    except OSError:
+        pass
+    try:
+        os.startfile(path)
+        return True
+    except OSError:
+        return False
+
 
 # 账号页要展示的账号状态字段：登录响应里就有，登录时一并加密保存
 PROFILE_KEYS = ("level", "level_name", "exp", "next_level_exp", "exp_percent",
@@ -124,12 +244,31 @@ class AppUI:
         self.picker = ft.FilePicker()
         page.services.append(self.picker)
 
+        # 软件更新：弹窗引用（用于叠加时先关旧的）、忙标记、取消标记、进度刷新节流
+        self._update_dialog = None
+        self._download_dialog = None      # 下载进度弹窗（收起后可再唤出）
+        self._update_busy = False
+        self._update_cancelled = False
+        self._update_progress_tick = 0.0
+
+        # 加载源：界面起来后静默测一次（只做一次）
+        self._sources_loaded = False
+        # 更新：本次检查拉到的更新清单（镜像 / 网盘 / Release 页），拉不到则内置兜底
+        self._update_manifest = updater.default_manifest()
+        # 更新：检查阶段并行探测到的源时延（供「请选择下载路径」弹窗展示）
+        self._update_sources = []
+        self._update_probing = False
+        # 清掉上次「自我替换」留下的 .old 残留：进程活着时那个文件删不掉，只能等下次启动
+        _clean_update_leftovers()
+
         self._setup_window()
         self._setup_logging()
         self._restore_queue()
         page.on_route_change = self._on_route_change
         self.build()
         self._maybe_auto_checkin()
+        self._maybe_auto_update()
+        self._maybe_load_sources()
 
     # ------------------------------------------------------------------
     # 基础工具
@@ -266,8 +405,6 @@ class AppUI:
             # 留存本页引用：收藏成功后用于把星号变实心
             self.album_page = AlbumPage(self)
             view = self.album_page.build_view()
-        elif route == ROUTE_HELP:
-            view = HelpPage(self).build_view()
         else:
             if self.explore_page is None:
                 self.explore_page = ExplorePage(self)
@@ -1002,6 +1139,611 @@ class AppUI:
             return
         if restored:
             self.append_log(self.t("log_queue_restored", count=restored))
+
+    # ------------------------------------------------------------------
+    # 加载源（API 域名节点）
+    # ------------------------------------------------------------------
+    def source_button(self):
+        """右上角的「切换加载源」按钮（探索 / 下载 / 账号及其子页面共用）。"""
+        return ft.IconButton(ft.Icons.BOLT, tooltip=self.t("btn_source_switch"),
+                             width=44, height=44, icon_size=20,
+                             on_click=lambda e: self.open_source_dialog())
+
+    def _maybe_load_sources(self):
+        """界面加载完成后静默测一次所有可用源，把延迟最低的设为当前节点。"""
+        if self._sources_loaded:
+            return
+        self._sources_loaded = True
+        try:
+            self.page.run_thread(self._load_sources)
+        except Exception:
+            pass
+
+    def _load_sources(self):
+        """后台线程：获取候选源并测速排序（失败静默，界面照旧用内置顺序）。"""
+        try:
+            sources_mod.refresh(self.conf)
+        except Exception:
+            pass
+
+    def open_source_dialog(self):
+        """「切换加载源」弹窗：列出节点、测速排序、切换、退出。
+
+        节点按延迟升序展示为「节点 1..N」，不展示域名本身；点某一行即切换
+        （只影响之后的新请求），「延迟测试」重新测一次并重排。
+        """
+        status = ft.Text("", size=12, color=COLOR_IDLE)
+        rows = ft.Column(spacing=4, tight=True)
+
+        def render(data):
+            def pick(position):
+                if sources_mod.select(position):
+                    render(sources_mod.snapshot())
+                    status.value = self.t("source_switched", index=position)
+                    status.color = COLOR_OK
+                    self.update()
+
+            nodes = data.get("nodes") or []
+            rows.controls = [self._source_row(item, data.get("current"), pick)
+                             for item in nodes]
+            if not nodes:
+                rows.controls = [ft.Text(self.t("source_empty"), size=12, color=COLOR_ERR)]
+
+        def test_worker():
+            data = sources_mod.refresh(self.conf)
+            render(data)
+            status.value = self.t("source_tested", count=len(data.get("nodes") or []))
+            status.color = COLOR_OK if data.get("nodes") else COLOR_ERR
+            self.update()
+
+        def run_test(e=None):
+            status.value = self.t("source_testing")
+            status.color = COLOR_IDLE
+            self.update()
+            self.page.run_thread(test_worker)
+
+        data = sources_mod.snapshot()
+        render(data)
+        if not data.get("nodes"):
+            # 还没测过（刚启动、后台那次还没跑完）：打开弹窗就先测一轮，
+            # 免得用户看到「没有可用节点」还要自己去点「延迟测试」。
+            # 先把列表换成中性的「正在测速」，否则测速期间会一直挂着红色的「没有可用节点」，
+            # 看起来像「点了没反应 / 加载不出来」。
+            rows.controls = [ft.Text(self.t("source_testing"), size=12, color=COLOR_IDLE)]
+            run_test()
+        self.page.show_dialog(ft.AlertDialog(
+            modal=False,
+            title=ft.Text(self.t("source_dialog_title"), size=16),
+            content=ft.Container(
+                content=ft.Column([rows, status], spacing=8, tight=True,
+                                  scroll=ft.ScrollMode.AUTO),
+                width=SOURCE_DIALOG_WIDTH,
+                height=SOURCE_DIALOG_MAX_HEIGHT,
+                alignment=ft.Alignment.TOP_LEFT),
+            actions=[
+                ft.TextButton(self.t("btn_source_test"), on_click=run_test),
+                ft.TextButton(self.t("btn_exit"),
+                              on_click=lambda e: self.page.pop_dialog()),
+            ],
+        ))
+
+    def _source_row(self, item, current, on_pick):
+        """一个节点行：节点序号 + 延迟，当前节点带勾选标记；点击即切换。"""
+        index = item["index"]
+        selected = index == current
+        row = ft.Row([
+            ft.Text(self.t("source_node", index=index), size=14,
+                    weight=ft.FontWeight.BOLD if selected else None),
+            ft.Text("%d ms" % item["delay"], size=12, color=COLOR_IDLE),
+            ft.Container(expand=True),
+            ft.Icon(ft.Icons.CHECK, size=18, color=COLOR_OK, visible=selected),
+        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        return ft.Container(
+            content=row, padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+            border_radius=6,
+            bgcolor=(ft.Colors.with_opacity(0.12, ft.Colors.PRIMARY)
+                     if selected else None),
+            on_click=lambda e: on_pick(index))
+
+    # ------------------------------------------------------------------
+    # 软件更新
+    # ------------------------------------------------------------------
+    def update_channel(self):
+        """当前更新通道（stable / beta），非法值回退稳定版。"""
+        channel = str(self.conf["app"].get("update_channel") or "stable").lower()
+        return channel if channel in updater.CHANNELS else updater.CHANNEL_STABLE
+
+    def check_update(self):
+        """手动检查更新。
+
+        - 更新正在下载时：直接回到下载进度弹窗，**不会**重新检查、也不会再起一次下载；
+        - 其余情况：弹出可关闭的「正在检查」窗，关闭即放弃本次检查。
+        """
+        if self._download_dialog is not None:
+            self._update_dialog = self._download_dialog
+            self.page.show_dialog(self._download_dialog)
+            return
+        if self._update_busy:
+            return
+        self._update_busy = True
+        self._update_cancelled = False
+        self.set_status(self.t("status_update_checking"))
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("section_update"), size=16),
+            content=self._dialog_content(ft.Text(self.t("status_update_checking"), size=12)),
+            actions=[ft.TextButton(self.t("btn_cancel"),
+                                   on_click=lambda e: self._cancel_check())],
+        ))
+        self.page.run_thread(self._update_worker, True)
+
+    def _cancel_check(self):
+        """取消检查更新：关掉弹窗并作废这次结果（不再弹任何后续窗口）。"""
+        self._update_cancelled = True
+        self._update_busy = False
+        self._close_update_dialog()
+        self.set_status(self.t("status_update_cancelled"), COLOR_IDLE)
+
+    def _maybe_auto_update(self):
+        """启动后按设置做一次静默检查（界面已构建完成之后才启动定时器）。"""
+        if not bool(self.conf["app"].get("auto_update", False)):
+            return
+        timer = threading.Timer(AUTO_UPDATE_DELAY, self._auto_update_tick)
+        timer.daemon = True
+        timer.start()
+
+    def _auto_update_tick(self):
+        """自动检查的入口：交给 Flet 的后台线程执行（不阻塞界面）。"""
+        if self._update_busy:
+            return
+        self._update_busy = True
+        self._update_cancelled = False
+        try:
+            self.page.run_thread(self._update_worker, False)
+        except Exception:
+            self._update_busy = False
+
+    def _update_worker(self, manual):
+        """后台线程：拉更新清单 → 并行探测各源 → 逐个查询 Release → 有新版就弹窗询问。
+
+        先拉 OSS 上的 update.json（清单），拿到镜像节点与网盘 / Release 链接；拉不到就用
+        内置兜底（见 updater.default_manifest）。探测结果用来排序并给「选择下载路径」弹窗
+        展示时延：查询会按「探测通过的源 → 官方 API 兜底」逐个真试一次，开了代理 / VPN
+        导致探测全灭时也能查到更新（见 core.updater.api_candidates）。
+        """
+        release, source, available = None, None, []
+        try:
+            manifest = updater.fetch_manifest()
+            if self._update_cancelled:
+                return
+            if manifest is not None:
+                self._update_manifest = manifest
+            available = updater.probe_sources(
+                updater.build_sources(self._update_manifest["mirrors"]))
+            if self._update_cancelled:
+                return
+            channel = self.update_channel()
+            for candidate in updater.api_candidates(available):
+                if self._update_cancelled:
+                    return
+                try:
+                    release = updater.fetch_release(candidate, channel)
+                except Exception:
+                    continue          # 这个源查不动，换下一个（最后一个是官方兜底）
+                source = candidate
+                break
+        except Exception as exc:
+            if manual and not self._update_cancelled:
+                self._show_message_dialog(self.t("update_failed_title"),
+                                          self.t("update_check_failed", error=exc))
+            return
+        finally:
+            self._update_busy = False
+
+        if self._update_cancelled:
+            return
+        # 探测结果留着：点「立即更新」时直接用来列源，不必再测一遍
+        self._update_sources = available
+        if source is None:
+            # 连官方兜底都查不动：手动检查时明确告知，并给出手动下载入口
+            if manual:
+                self._show_no_source_dialog()
+            return
+        if release is None or not updater.is_newer(release["version"], APP_VERSION):
+            # 自动更新时保持静默，不打扰用户
+            if manual:
+                self._show_message_dialog(self.t("section_update"),
+                                          self.t("update_no_update_body", version=APP_VERSION))
+            return
+        self._show_update_dialog(release, source)
+
+    # ---- 选择下载路径（用户自己挑源，不再由程序闷头选） ----
+    def _show_source_dialog(self, release, asset):
+        """列出候选下载源让用户自己挑：只显示源站名与时延，末尾附手动更新出口。
+
+        默认选中排在最前面的那个（时延最低的加速源）；「重新测速」重新并行探测一遍。
+        """
+        self._source_release = release
+        self._source_asset = asset
+        self._source_testing = False
+        self._source_options = updater.download_options(
+            asset["url"], self._update_sources, self._mirror_sources())
+        self._source_picked = self._source_options[0]["name"] if self._source_options else ""
+        self._source_list = ft.Column(spacing=2, tight=True)
+        self._render_source_list()
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("update_pick_source_title"), size=16),
+            content=self._dialog_content(self._source_list),
+            actions=[
+                ft.TextButton(self.t("btn_retest"),
+                              on_click=lambda e: self._retest_sources()),
+                ft.TextButton(self.t("btn_confirm"),
+                              on_click=lambda e: self._confirm_source()),
+                ft.TextButton(self.t("btn_cancel"),
+                              on_click=lambda e: self._close_update_dialog()),
+            ],
+        ))
+
+    def _mirror_sources(self):
+        """本次检查用到的镜像源（来自更新清单；清单拉不到时是内置兜底）。"""
+        return updater.build_sources(self._update_manifest["mirrors"])
+
+    def _release_page(self):
+        """GitHub Releases 页面地址（来自更新清单；缺失时为仓库内置地址）。"""
+        return self._update_manifest.get("release_page") or UPDATE_RELEASES_URL
+
+    def _manual_rows(self):
+        """网盘 + GitHub Release 的跳转行：按清单里的顺序逐个排，末尾固定是 Release。"""
+        rows = [self._manual_row(item["name"], item["url"])
+                for item in self._update_manifest.get("netdisks") or []]
+        rows.append(self._manual_row(self.t("update_release_label"), self._release_page()))
+        return rows
+
+    def _render_source_list(self):
+        """重建列表：可选的下载源在上，网盘 / GitHub Release 跳转出口在下。"""
+        rows = [self._update_source_row(item) for item in self._source_options]
+        rows.append(ft.Divider(height=9))
+        rows.extend(self._manual_rows())
+        self._source_list.controls = rows
+
+    def _update_source_row(self, item):
+        """更新弹窗里一个可选的下载源：左源站名、右时延；点一下即选中。
+
+        名字带 `_update_` 前缀是**必须的**：本类另有一个同名的「切换加载源」弹窗行
+        `_source_row(item, current, on_pick)`，同名会把后者覆盖掉（Python 后定义者生效），
+        表现为打开「切换加载源」就报 `takes 2 positional arguments but 4 were given`。
+        """
+        picked = item["name"] == self._source_picked
+        latency = item["latency"]
+        return ft.Container(
+            content=ft.Row([
+                ft.Text("●" if picked else "○", size=11),
+                ft.Text(item["name"], size=12,
+                        weight=ft.FontWeight.BOLD if picked else None),
+                ft.Container(expand=True),
+                ft.Text("—" if latency is None else "%d ms" % latency,
+                        size=11, color=ft.Colors.ON_SURFACE_VARIANT),
+            ], spacing=8),
+            on_click=lambda e, name=item["name"]: self._pick_source(name),
+            padding=ft.Padding.symmetric(horizontal=6, vertical=5),
+        )
+
+    def _manual_row(self, label, url):
+        """手动更新出口：点了直接跳转（没有链接时只作展示，不可点）。"""
+        enabled = bool(url)
+        return ft.Container(
+            content=ft.Row([
+                ft.Text(label, size=12,
+                        color=None if enabled else ft.Colors.ON_SURFACE_VARIANT),
+                ft.Container(expand=True),
+                ft.Icon(ft.Icons.OPEN_IN_NEW, size=13,
+                        color=ft.Colors.ON_SURFACE_VARIANT),
+            ], spacing=8),
+            on_click=(lambda e: self._close_update_dialog() or self._open_url(url))
+            if enabled else None,
+            padding=ft.Padding.symmetric(horizontal=6, vertical=5),
+        )
+
+    def _pick_source(self, name):
+        """选中某个下载源（只改选中项，不动下载）。"""
+        self._source_picked = name
+        self._render_source_list()
+        self.update()
+
+    def _retest_sources(self):
+        """重新并行测一遍所有源的时延并刷新列表。"""
+        if self._source_testing:
+            return
+        self._source_testing = True
+        self._source_list.controls = [ft.Text(self.t("update_testing"), size=12)]
+        self.update()
+        self.page.run_thread(self._retest_worker)
+
+    def _retest_worker(self):
+        """后台重测线程：探测完刷新列表；弹窗已被关掉就直接丢弃结果。"""
+        try:
+            available = updater.probe_sources(self._mirror_sources())
+        except Exception:
+            available = []
+        if self._update_dialog is None:
+            return
+        self._update_sources = available
+        self._source_options = updater.download_options(
+            self._source_asset["url"], available, self._mirror_sources())
+        names = [item["name"] for item in self._source_options]
+        if self._source_picked not in names:
+            self._source_picked = names[0] if names else ""
+        self._source_testing = False
+        self._render_source_list()
+        self.update()
+
+    def _confirm_source(self):
+        """按用户选定的源开始下载（选中的源失败会自动换后面还没试过的源）。"""
+        if not self._source_picked:
+            return
+        options = updater.prefer_first(self._source_options, self._source_picked)
+        self._begin_download(self._source_release, self._source_asset, options)
+
+    # ---- 弹窗 ----
+    def _dialog_content(self, *controls):
+        """弹窗正文容器：固定宽度 + 最大高度，内容超出时内部滚动。"""
+        return ft.Container(
+            content=ft.Column(list(controls), spacing=8, tight=True,
+                              scroll=ft.ScrollMode.AUTO),
+            width=UPDATE_DIALOG_WIDTH,
+            height=UPDATE_DIALOG_MAX_HEIGHT,
+            alignment=ft.Alignment.TOP_LEFT,
+        )
+
+    def _push_dialog(self, dialog):
+        """显示更新相关弹窗：先关掉上一个，避免叠加成「点了按钮退不出去」。"""
+        if self._update_dialog is not None and self._update_dialog.open:
+            try:
+                self.page.pop_dialog()
+            except Exception:
+                pass
+        self._update_dialog = dialog
+        self.page.show_dialog(dialog)
+
+    def _close_update_dialog(self):
+        # 只关「确实还开着」的那个弹窗，避免误关别的窗口
+        if self._update_dialog is not None:
+            try:
+                self.page.pop_dialog()
+            except Exception:
+                pass
+        self._update_dialog = None
+
+    def _hide_download_dialog(self):
+        """后台更新：只收起界面，下载继续在后台跑（不中断）。"""
+        self._close_update_dialog()
+        self.set_status(self.t("status_update_background"), COLOR_IDLE)
+
+    def _stop_download(self):
+        """停止更新：中断后台下载并收起弹窗（未下完的临时文件会被清掉）。"""
+        self._update_cancelled = True
+        self._download_dialog = None
+        self._close_update_dialog()
+        self.set_status(self.t("status_update_stopped"), COLOR_IDLE)
+
+    def _abort_update_flow(self):
+        """用户放弃这次更新（点「取消」）：直接收起弹窗。"""
+        self._close_update_dialog()
+
+    def _show_update_dialog(self, release, source):
+        """发现新版本：展示版本号，让用户选择取消 / 立即更新。"""
+        asset = updater.pick_asset(release["assets"], ".exe")
+        body = self.t("update_found_body", current=APP_VERSION, latest=release["version"])
+        actions = [
+            ft.TextButton(self.t("btn_cancel"),
+                          on_click=lambda e: self._abort_update_flow()),
+        ]
+        if asset is None:
+            # 该 Release 没有可用的 exe：直接引导去发布页自行下载
+            actions.append(ft.TextButton(
+                self.t("btn_open_release"),
+                on_click=lambda e: (self._close_update_dialog(),
+                                    self._open_url(self._release_page()))))
+        else:
+            # 「立即更新」不再直接开下：先把候选源（含时延）列出来让用户自己挑
+            actions.append(ft.TextButton(
+                self.t("btn_update_now"),
+                on_click=lambda e: self._show_source_dialog(release, asset)))
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("update_found_title"), size=16),
+            content=self._dialog_content(ft.Text(body, size=12, selectable=True)),
+            actions=actions,
+        ))
+
+    def _show_message_dialog(self, title, body, extra_action=None):
+        """通用提示弹窗（限宽限高 + 内容可滚动 + 关闭按钮）。
+
+        `extra_action` 用于补一个额外出口，例如「打开发布页」手动下载
+        （所有更新源都跑不通时用）。
+        """
+        actions = []
+        if extra_action is not None:
+            actions.append(extra_action)
+        actions.append(ft.TextButton(self.t("btn_close"),
+                                     on_click=lambda e: self._close_update_dialog()))
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(title, size=16),
+            content=self._dialog_content(ft.Text(body, size=12, selectable=True)),
+            actions=actions,
+        ))
+
+    def _show_no_source_dialog(self):
+        """所有更新源都不可用：引导去网盘 / GitHub Release 自行下载（可关闭）。"""
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("update_no_source_title"), size=16),
+            content=self._dialog_content(
+                ft.Text(self.t("update_no_source_body"), size=12, selectable=True),
+                ft.Divider(height=9),
+                *self._manual_rows()),
+            actions=[
+                ft.TextButton(self.t("btn_close"),
+                              on_click=lambda e: self._close_update_dialog()),
+            ],
+        ))
+
+    # ---- 下载与安装 ----
+    def _begin_download(self, release, asset, options):
+        """用户选好下载源：关掉选择弹窗，开进度弹窗并在后台下载。"""
+        self._close_update_dialog()
+        self._update_busy = True
+        self._update_cancelled = False
+        self.page.run_thread(self._download_worker, release, asset, options)
+
+    def _download_worker(self, release, asset, options):
+        """后台线程：按选定的源顺序下载，进度写进弹窗里的进度条。
+
+        `options` 已把用户选中的源排在最前，它失败会自动换后面还没试过的源。
+        """
+        bar = ft.ProgressBar(value=0, width=UPDATE_DIALOG_WIDTH - 40)
+        text = ft.Text(self.t("update_progress_text", done="0 B", total="?"),
+                       size=11, color=ft.Colors.ON_SURFACE_VARIANT)
+        body = ft.Text(self.t("update_progress_body", source=options[0]["name"],
+                              version=release["version"]), size=12, selectable=True)
+        dialog = ft.AlertDialog(
+            title=ft.Text(self.t("update_progress_title"), size=16),
+            content=self._dialog_content(
+                body, bar, text,
+                ft.Text(self.t("update_restart_hint"), size=11,
+                        color=ft.Colors.ON_SURFACE_VARIANT, selectable=True)),
+            # 两个出口：停止更新 = 中断下载；后台更新 = 收起界面、下载照跑
+            actions=[
+                ft.TextButton(self.t("btn_stop_update"),
+                              on_click=lambda e: self._stop_download()),
+                ft.TextButton(self.t("btn_background_update"),
+                              on_click=lambda e: self._hide_download_dialog()),
+            ],
+        )
+        self._download_dialog = dialog
+        self._push_dialog(dialog)
+        self._update_progress_tick = 0.0
+        dest = os.path.join(
+            conf_mod.app_dir(),
+            "jm2pdf-v%s.exe%s" % (release["version"], UPDATE_TEMP_SUFFIX))
+        try:
+            used = updater.download_from(options, dest,
+                                         on_progress=self._progress_cb(bar, text),
+                                         should_cancel=lambda: self._update_cancelled)
+            body.value = self.t("update_progress_body", source=used,
+                                version=release["version"])
+            self.update()
+        except updater.UpdateCancelled:
+            # 用户点了「停止更新」：弹窗已被 _stop_download 收起，这里静默退出
+            self._update_busy = False
+            self._download_dialog = None
+            return
+        except Exception as exc:
+            self._download_dialog = None
+            self._close_update_dialog()
+            # 加速源与官方原址都跑不通：给一个「打开发布页」的出口，让用户手动更新
+            self._show_message_dialog(
+                self.t("update_failed_title"),
+                self.t("update_failed_body", error=exc),
+                extra_action=ft.TextButton(
+                    self.t("btn_open_release"),
+                    on_click=lambda e: (self._close_update_dialog(),
+                                        self._open_url(self._release_page()))))
+            self._update_busy = False
+            return
+        self._update_busy = False
+        self._download_dialog = None
+        self._close_update_dialog()
+        if not getattr(sys, "frozen", False):
+            # 源码运行（开发 / 测试）没有可替换的 exe，只提示下载位置
+            self._show_message_dialog(self.t("update_ready_title"),
+                                      self.t("update_dev_body", path=dest))
+            return
+        self._apply_update(dest, release["version"])
+
+    def _progress_cb(self, bar, text):
+        """进度回调：按最小间隔节流刷新（下载在线程里，刷新走 page.update）。"""
+        def on_progress(done, total):
+            now = time.monotonic()
+            if (total and done < total
+                    and now - self._update_progress_tick < UPDATE_PROGRESS_INTERVAL):
+                return
+            self._update_progress_tick = now
+            bar.value = (done / total) if total else None
+            text.value = self.t("update_progress_text", done=_human_size(done),
+                                total=_human_size(total) if total else "?")
+            self.update()
+        return on_progress
+
+    def _apply_update(self, downloaded, version):
+        """无感更新：把运行中的自己改名让位 → 新版放回原名 → 拉起新版 → 退出本进程。
+
+        **不需要任何外部脚本**。Windows 不允许删除 / 覆盖正在运行的 exe，但**允许给它改名**
+        （实测：改名 OK、腾出原名后写入新文件 OK、进程退出后删 `.old` OK），所以整条替换
+        用普通文件操作就能走完，不再依赖 `cmd /c` 起的那个脚本、也不必等 PID 消失。
+        任一步失败都会把名字改回去继续用旧版，并落一个脚本兜底。
+        """
+        exe = os.path.abspath(sys.executable)
+        aside = exe + UPDATE_OLD_SUFFIX
+        staged = os.path.join(conf_mod.app_dir(), UPDATE_STAGED_NAME)
+        try:
+            # 1) 新版先完整落到暂存名（跨盘 / 权限 / 空间问题都在这里暴露）
+            shutil.copyfile(downloaded, staged)
+            if os.path.getsize(staged) != os.path.getsize(downloaded):
+                raise OSError("新版文件写入不完整")
+            if os.path.exists(aside):
+                os.remove(aside)              # 上次的残留（一般已在启动时清掉）
+            # 2) 旧 exe 改名让位（正在运行也可以改名）
+            os.rename(exe, aside)
+            try:
+                # 3) 原名已空出来，把新版放回去
+                shutil.copyfile(staged, exe)
+            except Exception:
+                os.rename(aside, exe)         # 回滚：名字还回去，继续用旧版
+                raise
+            os.remove(staged)
+        except Exception as exc:      # noqa: BLE001  替换不成也不能把用户丢在半路
+            self._write_update_script(downloaded, version, exc)
+            return
+        self.queue.shutdown()
+        if not _launch_detached(exe):
+            # 新版已经就位，只是没能自动拉起：提示用户手动打开，别静默关掉程序
+            self._show_message_dialog(
+                self.t("update_failed_title"),
+                self.t("update_relaunch_failed", path=exe))
+            return
+        self._destroy_window()
+        # 新版启动要一两秒，这段时间本进程已经结束，不会两个实例抢配置
+        threading.Timer(UPDATE_EXIT_DELAY, lambda: os._exit(0)).start()
+
+    def _write_update_script(self, downloaded, version, error):
+        """自我替换失败时的兜底：落一个替换脚本，请用户双击运行完成更新。"""
+        target = os.path.join(conf_mod.app_dir(), "jm2pdf-v%s.exe" % version)
+        script = os.path.join(conf_mod.app_dir(), "update.bat")
+        try:
+            # 先把内容拼好再开文件：格式化出错要立刻报出来，而不是留下一个空脚本
+            text = _UPDATE_BAT % {
+                "pid": os.getpid(),
+                "new": downloaded,
+                "target": target,
+                "old": os.path.abspath(sys.executable),
+            }
+            # 批处理必须用 CRLF 换行（LF 会让 goto / 标签失效），统一后再以 ANSI 写盘
+            text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+            with open(script, "wb") as handle:
+                handle.write(text.encode("mbcs", "replace"))
+        except Exception as exc:      # noqa: BLE001  连脚本都写不出：如实告诉用户
+            self._show_message_dialog(self.t("update_failed_title"),
+                                      self.t("update_failed_body", error=exc))
+            return
+        self._show_message_dialog(
+            self.t("update_failed_title"),
+            self.t("update_script_body", path=script, error=error))
+
+    @staticmethod
+    def _open_url(url):
+        """用系统默认浏览器打开链接（失败静默，不影响界面）。"""
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------
     # 关窗

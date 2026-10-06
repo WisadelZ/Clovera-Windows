@@ -25,9 +25,13 @@
 横式是整页等比缩放到放入可视区，竖式是一屏尽量正好放下一页。
 """
 
+import os
+
 import flet as ft
 
 from core import reader as reader_mod
+from core import library as library_mod
+from core.config import resolve_path
 from core.constants import COLOR_ERR, WINDOW_HEIGHT, WINDOW_WIDTH
 
 # 资源管理器视图自身的内边距（计算可视区时要扣掉）
@@ -145,17 +149,26 @@ class ReaderView:
         self.mode_btn = ft.IconButton(ft.Icons.SWAP_VERT, icon_size=24,
                                       tooltip=self.t("browse_switch_vertical"),
                                       on_click=self._toggle_mode)
+        # 保存当前页到下载目录下的 picture/（在线阅读、本地 PDF / 图片文件夹都支持）
+        self.save_btn = ft.IconButton(ft.Icons.DOWNLOAD, icon_size=24,
+                                      tooltip=self.t("btn_save_page"),
+                                      on_click=self._save_current_page)
         self.info_text = ft.Text("", size=12, color=ft.Colors.WHITE)
         close_btn = ft.IconButton(ft.Icons.CLOSE, icon_size=28,
                                   tooltip=self.t("btn_close"),
                                   on_click=lambda e: self.close())
+        # 在线浏览时右上角提供「切换加载源」；本地文件（资源管理器打开）不显示
+        self.source_btn = self.app.source_button()
+        self.source_btn.visible = False
         self.overlay = ft.Container(
             visible=False, left=0, top=0, right=0, bottom=0, padding=OVERLAY_PADDING,
             bgcolor=ft.Colors.with_opacity(0.78, ft.Colors.BLACK),
             content=ft.Column([
-                ft.Row([close_btn], alignment=ft.MainAxisAlignment.END),
+                ft.Row([self.source_btn, ft.Container(expand=True), close_btn],
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 ft.Stack([self.horiz_layer, self.vert_layer], expand=True),
-                ft.Row([self.mode_btn, ft.Container(expand=True), self.info_text],
+                ft.Row([self.mode_btn, self.save_btn, ft.Container(expand=True),
+                        self.info_text],
                        spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ], spacing=0, expand=True))
         return self.overlay
@@ -206,6 +219,7 @@ class ReaderView:
         self.aspect = self._page_aspect(doc, 0)
         self.vert_width = self._vertical_width()
         self._apply_mode()
+        self.source_btn.visible = bool(getattr(doc, "online", False))
         self.overlay.visible = True
         self.dim_target.blur = BLUR
         self.app.set_status(self.t("status_browsing", name=doc.name))
@@ -620,3 +634,30 @@ class ReaderView:
             self.info_text.value = "%d/%d" % (self.index + 1, self.doc.page_count)
         else:
             self.info_text.value = self.doc.page_name(self.index)
+
+    # ------------------------------------------------------------------
+    # 保存当前页
+    # ------------------------------------------------------------------
+    def _save_current_page(self, e=None):
+        """把当前页保存到 ``<下载目录>/picture/``；在线取图可能较慢，放后台线程。"""
+        doc = self.doc
+        if doc is None:
+            return
+        self.app.page.run_thread(self._save_page, doc, self.index, self.cache.get(self.index))
+
+    def _save_page(self, doc, index, cached):
+        try:
+            data = cached if cached is not None else doc.render(index)
+        except Exception as exc:
+            self.app.set_status(self.t("save_page_failed", error=exc), COLOR_ERR)
+            return
+        if cached is None and self.doc is doc:
+            self.cache.setdefault(index, data)
+        base_dir = resolve_path((self.app.conf.get("app") or {}).get("download_dir"))
+        try:
+            path = library_mod.save_page_image(base_dir, getattr(doc, "album_id", ""),
+                                               index, data)
+        except Exception as exc:
+            self.app.set_status(self.t("save_page_failed", error=exc), COLOR_ERR)
+            return
+        self.app.set_status(self.t("status_saved_page", name=os.path.basename(path)))

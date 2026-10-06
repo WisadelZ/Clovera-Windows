@@ -52,6 +52,11 @@ SORT_BOX_WIDTH = 84
 SORT_ITEM_WIDTH = 110
 SORT_CHECK_SIZE = 15
 
+# 方格视图：封面尺寸与格子宽度（GridView 按 max_extent 自动算列数）
+GRID_COVER_W = 104
+GRID_COVER_H = 138
+GRID_CELL_W = 124
+
 
 class ExplorerPage:
     def __init__(self, app):
@@ -68,6 +73,10 @@ class ExplorerPage:
         self.info_cache = {}     # PDF 路径 -> read_pdf_info 结果（None 表示读不到）
         self.reading = False     # 是否正在后台读元数据
         self.sort_checks = {}    # 排序字段 -> 菜单项上的勾选标记
+        self.view_mode = "list"  # 列表 / 方格
+        self.type_filter = "all"  # 全部 / 仅 PDF / 仅文件夹
+        self.cover_cache = {}    # 路径 -> 封面字节（None 表示读过但没取到）
+        self.cover_reading = False
 
     def t(self, key, **kwargs):
         return self.app.t(key, **kwargs)
@@ -82,7 +91,8 @@ class ExplorerPage:
         self.path_text = ft.Text(self.t("explorer_dir", path=self.base_dir), size=11,
                                  color=ft.Colors.ON_SURFACE_VARIANT, selectable=True, expand=True)
         self.count_text = ft.Text("", size=11, color=ft.Colors.ON_SURFACE_VARIANT)
-        self.list_view = ft.ListView(expand=True, spacing=2, padding=6)
+        # 列表 / 方格两种视图共用这一块区域，内容按 view_mode 动态替换
+        self.list_view = ft.Container(expand=True)
         self.panel_box = ft.Container(
             width=PANEL_WIDTH, padding=12, border_radius=8,
             border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT))
@@ -101,7 +111,9 @@ class ExplorerPage:
                               on_click=lambda e: self.reload())], spacing=8),
             self._build_search_bar(),
             ft.Row([self._build_sort_menu(), self._build_order_button(),
-                    self._build_reset_button(), self.count_text], spacing=8,
+                    self._build_reset_button(), self._build_view_button(),
+                    self._build_filter_button(), ft.Container(expand=True),
+                    self.count_text], spacing=8,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Divider(height=1),
             ft.Container(content=self.list_view, expand=True, border_radius=6,
@@ -326,25 +338,129 @@ class ExplorerPage:
         self.sort_desc = library.SORT_DESC_DEFAULT[self.sort_key]
         self._refresh_list()
 
+    # ---- 视图模式与格式筛选 ----
+
+    def _build_view_button(self):
+        self.view_btn = self._icon_box_button(self._view_icon(), "", lambda e: self._toggle_view())
+        return self._tool_box(self.view_btn, TOOL_HEIGHT, pad=ft.Padding.all(0))
+
+    def _build_filter_button(self):
+        self.filter_btn = self._icon_box_button(self._filter_icon(), "",
+                                                lambda e: self._cycle_filter())
+        return self._tool_box(self.filter_btn, TOOL_HEIGHT, pad=ft.Padding.all(0))
+
+    def _view_icon(self):
+        """图标展示**当前**视图：列表用列表图标、方格用方格图标。"""
+        return ft.Icons.GRID_VIEW if self.view_mode == "grid" else ft.Icons.VIEW_LIST
+
+    def _filter_icon(self):
+        """图标展示**当前**筛选：全部 / PDF / 文件夹。"""
+        return {
+            "pdf": ft.Icons.PICTURE_AS_PDF,
+            "folder": ft.Icons.FOLDER,
+        }.get(self.type_filter, ft.Icons.APPS)
+
+    def _filter_label_key(self):
+        return {
+            "pdf": "explorer_filter_pdf",
+            "folder": "explorer_filter_folder",
+        }.get(self.type_filter, "explorer_filter_all")
+
+    def _refresh_view_controls(self):
+        """把两个新按钮的图标与提示同步到当前状态（提示里写明点了会变成什么）。"""
+        if getattr(self, "view_btn", None) is not None:
+            self.view_btn.icon = self._view_icon()
+            self.view_btn.tooltip = self.t(
+                "explorer_switch_hint",
+                current=self.t("explorer_view_grid" if self.view_mode == "list"
+                               else "explorer_view_list"))
+        if getattr(self, "filter_btn", None) is not None:
+            self.filter_btn.icon = self._filter_icon()
+            self.filter_btn.tooltip = self.t(
+                "explorer_switch_hint", current=self.t(self._filter_label_key()))
+
+    def _toggle_view(self):
+        self.view_mode = "grid" if self.view_mode == "list" else "list"
+        self._refresh_list()
+
+    def _cycle_filter(self):
+        order = ("all", "pdf", "folder")
+        self.type_filter = order[(order.index(self.type_filter) + 1) % len(order)]
+        self._refresh_list()
+
+    def _apply_type_filter(self, entries):
+        """按「全部 / PDF / 文件夹」筛掉另一类（只留有对应格式的条目）。"""
+        if self.type_filter == "all":
+            return entries
+        key = "pdf" if self.type_filter == "pdf" else "folder"
+        return [entry for entry in entries if entry.get(key)]
+
+    def _shows_kind(self, kind):
+        """当前筛选下是否要显示某一种格式的条目。
+
+        仅 PDF / 仅文件夹时只显示对应的那一项 —— 一本漫画常常 PDF 与图片文件夹都在，
+        只按「整本有没有该格式」过滤的话，两种筛选看起来都和「全部」一模一样。
+        """
+        if self.type_filter == "all":
+            return True
+        return self.type_filter == kind
+
+    def _ensure_covers(self, entries):
+        """方格视图里缺封面的条目后台补读一次（读完缓存，不再重复读）。"""
+        if self.view_mode != "grid" or self.cover_reading:
+            return
+        missing = [path for entry in entries
+                   for path in (entry["folder"], entry["pdf"])
+                   if path and path not in self.cover_cache]
+        if not missing:
+            return
+        self.cover_reading = True
+        self.app.page.run_thread(self._cover_worker, missing)
+
+    def _cover_worker(self, paths):
+        for path in paths:
+            try:
+                self.cover_cache[path] = library.read_cover(path)
+            except Exception:
+                self.cover_cache[path] = None
+        self.cover_reading = False
+        self._refresh_list()
+
+    def _toggle_check(self, path):
+        """方格视图点卡片 = 勾选 / 取消勾选（列表视图仍走勾选框）。"""
+        if path in self.checked:
+            self.checked.discard(path)
+        else:
+            self.checked.add(path)
+        self._refresh_list()
+
     def _refresh_list(self):
-        """按当前搜索词与排序方式重建列表（纯内存操作，不重新扫盘）。"""
+        """按当前搜索词、排序、视图模式与格式筛选重建列表（纯内存操作，不重新扫盘）。"""
         self._refresh_sort_controls()
+        self._refresh_view_controls()
         if not self._ensure_info():
             return                       # 元数据还在读，读完会自动再刷新
-        visible = library.sort_entries(
+        visible = self._apply_type_filter(library.sort_entries(
             library.filter_entries(self.entries, self.keyword, self.mode, self.info_cache),
-            self.sort_key, self.sort_desc, self.info_cache)
+            self.sort_key, self.sort_desc, self.info_cache))
         # 过滤后不可见的项必须取消勾选，否则「删除」会误伤看不见的项
         keep = {path for entry in visible for path in (entry["pdf"], entry["folder"]) if path}
         self.checked &= keep
         if self.meta_pdf and self.meta_pdf not in keep:
             self.meta_pdf = None
         self.boxes = {}
-        self.list_view.controls = self._build_rows(visible)
+        if self.view_mode == "grid":
+            self.list_view.content = ft.GridView(
+                controls=self._build_grid(visible), max_extent=GRID_CELL_W,
+                spacing=8, run_spacing=8, padding=8, expand=True)
+        else:
+            self.list_view.content = ft.ListView(
+                controls=self._build_rows(visible), spacing=2, padding=6, expand=True)
         self.count_text.value = self._count_text(len(visible))
         self._refresh_panel()
         self._refresh_actions()
         self.app.update()
+        self._ensure_covers(visible)
 
     def _count_text(self, shown):
         if self.keyword:
@@ -393,12 +509,14 @@ class ExplorerPage:
         rows = []
         for entry in entries:
             children = []
-            if entry["folder"]:
+            if entry["folder"] and self._shows_kind("folder"):
                 children.append(self._item_row(entry["folder"], self.t("explorer_type_folder"),
                                                ft.Icons.FOLDER))
-            if entry["pdf"]:
+            if entry["pdf"] and self._shows_kind("pdf"):
                 children.append(self._item_row(entry["pdf"], self.t("explorer_type_pdf"),
                                                ft.Icons.PICTURE_AS_PDF))
+            if not children:
+                continue
             if len(children) == 1:
                 # 只有 PDF 或只有图片文件夹时直接平铺，不再多套一层折叠菜单
                 rows.append(children[0])
@@ -425,6 +543,65 @@ class ExplorerPage:
                             spacing=4),
             dense=True,
             content_padding=ft.Padding.only(left=4, right=4),
+        )
+
+    # ------------------------------------------------------------------
+    # 方格视图
+    # ------------------------------------------------------------------
+    def _build_grid(self, entries):
+        """方格视图：同一本漫画的图片文件夹与 PDF 并排，各自一张卡片。
+
+        封面直接取该 PDF 的首图 / 该文件夹里的第一张图（不联网）。
+        """
+        if not entries:
+            key = "explorer_empty" if not self.entries else "explorer_no_match"
+            return [ft.Container(
+                content=ft.Text(self.t(key), size=12,
+                                color=ft.Colors.ON_SURFACE_VARIANT),
+                padding=12)]
+        cells = []
+        for entry in entries:
+            if entry["folder"] and self._shows_kind("folder"):
+                cells.append(self._grid_cell(entry["folder"], "folder", entry["name"]))
+            if entry["pdf"] and self._shows_kind("pdf"):
+                cells.append(self._grid_cell(entry["pdf"], "pdf", entry["name"]))
+        return cells
+
+    def _grid_cell(self, path, kind, name):
+        """一个格子：封面 + 标题 + 左上角「文件夹 / PDF」角标；点一下即选中。"""
+        selected = path in self.checked
+        cover = self.cover_cache.get(path)
+        if cover:
+            picture = ft.Image(src=cover, width=GRID_COVER_W, height=GRID_COVER_H,
+                               fit=ft.BoxFit.COVER, border_radius=4)
+        else:
+            picture = ft.Container(
+                width=GRID_COVER_W, height=GRID_COVER_H, border_radius=4,
+                alignment=ft.Alignment.CENTER,
+                bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.ON_SURFACE_VARIANT),
+                content=ft.Icon(
+                    ft.Icons.FOLDER if kind == "folder" else ft.Icons.PICTURE_AS_PDF,
+                    size=28, color=ft.Colors.ON_SURFACE_VARIANT))
+        badge = ft.Container(
+            content=ft.Text(
+                self.t("explorer_type_folder" if kind == "folder" else "explorer_type_pdf"),
+                size=9, color=ft.Colors.WHITE),
+            bgcolor=ft.Colors.with_opacity(0.72, ft.Colors.BLACK),
+            border_radius=4, padding=ft.Padding.symmetric(horizontal=4, vertical=1),
+            left=4, top=4)
+        return ft.Container(
+            width=GRID_CELL_W,
+            padding=6,
+            border_radius=8,
+            bgcolor=(ft.Colors.with_opacity(0.12, ft.Colors.PRIMARY) if selected else None),
+            border=ft.Border.all(2, ft.Colors.PRIMARY if selected
+                                 else ft.Colors.OUTLINE_VARIANT),
+            on_click=lambda e, p=path: self._toggle_check(p),
+            content=ft.Column([
+                ft.Stack([picture, badge], width=GRID_COVER_W, height=GRID_COVER_H),
+                ft.Text(name or os.path.basename(path), size=11, max_lines=2,
+                        overflow=ft.TextOverflow.ELLIPSIS, width=GRID_COVER_W),
+            ], spacing=6, width=GRID_COVER_W, tight=True),
         )
 
     # ------------------------------------------------------------------

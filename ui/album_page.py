@@ -173,6 +173,7 @@ class AlbumPage:
                 title=ft.Text(self.t("album_title")),
                 leading=app.nav_leading(),
                 leading_width=APPBAR_LEADING_WIDTH,
+                actions=[app.source_button()],
             ),
             controls=[ft.Stack([self.content_box, self.overlay,
                                 self.reader.build()], expand=True)],
@@ -377,7 +378,15 @@ class AlbumPage:
     # 预览前 5 页（进页面自动获取并展示）
     # ------------------------------------------------------------------
     def _start_preview(self):
-        """进入详情页就自动取前几页预览；已经在取或已经取到就不重复。"""
+        """进入详情页就自动取前几页预览；已经在取或已经取到就不重复。
+
+        「预览前五页」开关关掉时不自动加载，整块预览区一并隐藏。
+        """
+        if not bool(self.app.conf["app"].get("preview_pages", True)):
+            self.preview_box.visible = False
+            self.app.update()
+            return
+        self.preview_box.visible = True
         if self.preview_loading or self.preview_pages:
             return
         self.preview_loading = True

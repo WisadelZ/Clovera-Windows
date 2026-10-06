@@ -13,16 +13,21 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""设置页：配置管理（导入 / 导出）、外观设置、语言设置、账号设置。
+"""设置页：配置管理（导入 / 导出）、外观设置、语言设置、账号设置与「关于」。
 
 外观、语言与账号设置均即时生效；语言切换会触发整棵视图树重建，
 因此所有界面文本都必须通过 :meth:`AppUI.t` 获取。
+
+「关于」（版本 / 作者 / 项目地址 / 分发协议 / 免责声明 / Issue 入口）与安卓端一致，
+直接并入本页底部，不再单独做一个帮助页。
 """
 
 import flet as ft
 
 from core.config import conf_path
-from core.constants import APPBAR_LEADING_WIDTH, COLOR_OK, ROUTE_SETTINGS
+from core.constants import (APP_AUTHOR, APP_NAME, APP_VERSION, APPBAR_LEADING_WIDTH,
+                            COLOR_OK, ISSUES_URL, LICENSE_NAME, LICENSE_URL,
+                            PROJECT_URL, ROUTE_SETTINGS)
 from utils.i18n import LANGUAGE_NAMES, LANGUAGES
 
 
@@ -87,6 +92,41 @@ class SettingsPage:
         account_section = self._section(
             t("section_account"), t("desc_account"), self.auto_login_switch)
 
+        # ---- 浏览设置 ----
+        self.preview_switch = ft.Switch(
+            label=t("switch_preview_pages"),
+            value=bool(app.conf["app"].get("preview_pages", True)),
+            on_change=self._on_preview_pages_change)
+        browse_section = self._section(
+            t("section_browse"), t("desc_browse"), self.preview_switch)
+
+        # ---- 软件更新 ----
+        self.channel_group = ft.RadioGroup(
+            value=self._current_channel(),
+            on_change=self._on_channel_change,
+            content=ft.Row([
+                ft.Radio(value="stable", label=t("update_channel_stable")),
+                ft.Radio(value="beta", label=t("update_channel_beta")),
+            ], spacing=8, wrap=True),
+        )
+        self.auto_update_switch = ft.Switch(
+            label=t("switch_auto_update"),
+            value=bool(app.conf["app"].get("auto_update", False)),
+            on_change=self._on_auto_update_change)
+        update_section = self._section(
+            t("section_update"), t("desc_update"),
+            ft.Column([
+                ft.Text(t("label_update_channel"), size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT),
+                self.channel_group,
+                ft.Row([
+                    ft.Button(t("btn_check_update"), icon=ft.Icons.SYSTEM_UPDATE_ALT,
+                              on_click=self._on_check_update),
+                    self.auto_update_switch,
+                ], spacing=12, wrap=True),
+            ], spacing=10),
+        )
+
         # ---- 缓存管理 ----
         cache_section = self._section(
             t("section_cache"), t("desc_cache"),
@@ -99,7 +139,10 @@ class SettingsPage:
             appearance_section,
             language_section,
             account_section,
+            browse_section,
             cache_section,
+            update_section,
+            self._about_section(),
             self.status_text,
         ], spacing=14, scroll=ft.ScrollMode.AUTO, expand=True)
 
@@ -109,6 +152,7 @@ class SettingsPage:
                 title=ft.Text(t("settings_title")),
                 leading=app.nav_leading(),
                 leading_width=APPBAR_LEADING_WIDTH,
+                actions=[app.source_button()],
             ),
             controls=[content],
             padding=12,
@@ -129,9 +173,76 @@ class SettingsPage:
             padding=14,
         )
 
+    def _about_section(self):
+        """「关于」：版本 / 作者 / 项目地址 / 分发协议 + 免责声明 + Issue 入口。
+
+        与安卓端设置页底部一致：内容直接排在设置页里，不再单独做一个帮助页。
+        """
+        t = self.t
+        about_card = self._card(ft.Column([
+            self._about_row(t("help_version"), self._about_value(
+                "%s v%s" % (APP_NAME, APP_VERSION))),
+            self._about_row(t("help_author"), self._about_value(APP_AUTHOR)),
+            self._about_row(t("help_project"), self._about_link(PROJECT_URL)),
+            self._about_row(t("help_license"), self._about_link(LICENSE_URL, LICENSE_NAME)),
+        ], spacing=10))
+
+        disclaimer_card = self._card(ft.Column([
+            ft.Text(t("help_disclaimer_title"), size=15, weight=ft.FontWeight.BOLD),
+            ft.Text(t("help_disclaimer", license=LICENSE_NAME), size=12,
+                    color=ft.Colors.ON_SURFACE_VARIANT, selectable=True),
+        ], spacing=10))
+
+        # 仅提供跳转链接，软件内不提供直接反馈途径
+        issue_card = self._card(ft.Column([
+            ft.Text(t("help_issue_hint"), size=12),
+            ft.Button(t("help_issue_link"), icon=ft.Icons.OPEN_IN_NEW, url=ISSUES_URL),
+            self._about_link(ISSUES_URL),
+        ], spacing=10))
+
+        return ft.Column([
+            ft.Text(t("about_title"), size=15, weight=ft.FontWeight.BOLD),
+            about_card, disclaimer_card, issue_card,
+        ], spacing=14)
+
+    @staticmethod
+    def _card(body):
+        return ft.Container(
+            content=body,
+            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
+            border_radius=8,
+            padding=14,
+        )
+
+    @staticmethod
+    def _about_row(label, value):
+        return ft.Row([
+            ft.Text(label, size=12, width=72, color=ft.Colors.ON_SURFACE_VARIANT),
+            value,
+        ], spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.START)
+
+    @staticmethod
+    def _about_value(text):
+        return ft.Text(text, size=12, selectable=True)
+
+    @staticmethod
+    def _about_link(url, text=None):
+        """可点击的外链文本。"""
+        return ft.Text(
+            size=12,
+            selectable=True,
+            spans=[ft.TextSpan(
+                text or url, url=url,
+                style=ft.TextStyle(color=ft.Colors.PRIMARY,
+                                   decoration=ft.TextDecoration.UNDERLINE))])
+
     def _current_theme_mode(self):
         mode = str(self.app.conf["app"].get("theme_mode") or "dark").lower()
         return mode if mode in ("light", "dark", "system") else "dark"
+
+    def _current_channel(self):
+        channel = str(self.app.conf["app"].get("update_channel") or "stable").lower()
+        return channel if channel in ("stable", "beta") else "stable"
 
     # ------------------------------------------------------------------
     # 交互
@@ -163,4 +274,40 @@ class SettingsPage:
         self.app.flush_conf()
         self.app.set_status(
             self.t("status_auto_login_on" if enabled else "status_auto_login_off"),
+            COLOR_OK)
+
+    # ---- 浏览设置 ----
+
+    def _on_preview_pages_change(self, e):
+        """预览前五页开关：立即写盘，下次进详情页生效。"""
+        enabled = bool(self.preview_switch.value)
+        self.app.conf["app"]["preview_pages"] = enabled
+        self.app.flush_conf()
+        self.app.set_status(
+            self.t("status_preview_on" if enabled else "status_preview_off"), COLOR_OK)
+
+    # ---- 软件更新 ----
+
+    def _on_check_update(self, e):
+        """手动检查更新：探测更新源、查询最新 Release，有新版则弹窗询问。"""
+        self.app.check_update()
+
+    def _on_channel_change(self, e):
+        """更新通道（稳定版 / 公测版）：长期设置，立即写盘。"""
+        channel = self.channel_group.value
+        if channel not in ("stable", "beta"):
+            return
+        self.app.conf["app"]["update_channel"] = channel
+        self.app.flush_conf()
+        label_key = "update_channel_stable" if channel == "stable" else "update_channel_beta"
+        self.app.set_status(
+            self.t("status_update_channel_saved", channel=self.t(label_key)), COLOR_OK)
+
+    def _on_auto_update_change(self, e):
+        """自动更新开关：立即写盘，下次启动时先静默检查。"""
+        enabled = bool(self.auto_update_switch.value)
+        self.app.conf["app"]["auto_update"] = enabled
+        self.app.flush_conf()
+        self.app.set_status(
+            self.t("status_auto_update_on" if enabled else "status_auto_update_off"),
             COLOR_OK)

@@ -25,6 +25,7 @@
 
 import ctypes
 import os
+import re
 from ctypes import wintypes
 
 from core import pdf_metadata
@@ -201,6 +202,116 @@ def sort_entries(entries, key=DEFAULT_SORT_KEY, desc=None, info=None):
     known = sorted((e for e in entries if pages_of(e) is not None),
                    key=pages_of, reverse=desc)
     return known + [e for e in entries if pages_of(e) is None]
+
+
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")
+
+# 方格视图的封面缩略图宽度（再大对格子也没意义，还拖慢列表）
+COVER_MAX_WIDTH = 240
+
+
+def read_cover(path, max_width=COVER_MAX_WIDTH):
+    """取一个条目的封面字节：PDF 取第一页内嵌图，图片文件夹取首图。
+
+    统一缩成小图（只当方格视图的缩略图用）；取不到返回 None。
+    """
+    raw = None
+    if os.path.isdir(path):
+        raw = _read_folder_cover(path)
+    elif path.lower().endswith(PDF_SUFFIX):
+        raw = _read_pdf_cover(path)
+    if not raw:
+        return None
+    return _shrink_cover(raw, max_width)
+
+
+def _read_folder_cover(folder):
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    for name in names:
+        if name.lower().endswith(IMAGE_SUFFIXES):
+            try:
+                with open(os.path.join(folder, name), "rb") as handle:
+                    return handle.read()
+            except OSError:
+                continue
+    return None
+
+
+def _read_pdf_cover(pdf_path):
+    """用 pypdf 取第一页里的第一张内嵌图（原始字节）。"""
+    try:
+        from pypdf import PdfReader
+
+        pages = PdfReader(pdf_path).pages
+        if not pages:
+            return None
+        for image in pages[0].images:
+            return image.data
+    except Exception:
+        return None
+    return None
+
+
+def _shrink_cover(raw, max_width):
+    """把封面统一转成小尺寸 JPEG；Pillow 不可用时退回原始字节。"""
+    try:
+        from io import BytesIO
+
+        from PIL import Image
+    except Exception:
+        return raw
+    try:
+        with Image.open(BytesIO(raw)) as img:
+            img = img.convert("RGB")
+            if img.width > max_width:
+                ratio = max_width / float(img.width)
+                img = img.resize((max_width, max(1, int(img.height * ratio))),
+                                 Image.LANCZOS)
+            out = BytesIO()
+            img.save(out, format="JPEG", quality=80)
+            return out.getvalue()
+    except Exception:
+        return None
+
+
+# 阅读器「保存当前页」的落盘目录名（位于下载目录下）
+PICTURE_DIRNAME = "picture"
+
+# 按文件头判断图片格式；拿不准时按 JPEG 处理
+_IMAGE_SIGNATURES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"),
+                     (b"GIF8", ".gif"), (b"BM", ".bmp"))
+
+# 文件名里不允许出现的字符（Windows 与安卓都照顾到）
+_BAD_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def image_extension(data):
+    """按文件头判断图片扩展名（含点），拿不准时返回 ``.jpg``。"""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    for signature, extension in _IMAGE_SIGNATURES:
+        if data.startswith(signature):
+            return extension
+    return ".jpg"
+
+
+def save_page_image(base_dir, album_id, page_index, data):
+    """把阅读中的一页保存到 ``<下载目录>/picture/<本子ID>-<页码5位>.<扩展名>``。
+
+    页码按 1 起补零到 5 位（``1462837-00003.jpg``）；本子 ID 取不到时用文件名兜底。
+    返回保存后的绝对路径。
+    """
+    folder = os.path.join(base_dir, PICTURE_DIRNAME)
+    os.makedirs(folder, exist_ok=True)
+    stem = _BAD_NAME_CHARS.sub("_", str(album_id or "").strip()) or "album"
+    name = "%s-%05d%s" % (stem, int(page_index) + 1, image_extension(data))
+    path = os.path.join(folder, name)
+    with open(path, "wb") as file:
+        file.write(data)
+    return path
 
 
 def open_path(path):

@@ -232,6 +232,7 @@ class MainPage:
                 # 末尾补一个与页面内边距相当的空位，避免图标贴到窗口右边缘
                 actions=[ft.IconButton(ft.Icons.LIST_ALT, tooltip=self.t("btn_tasks"),
                                        on_click=lambda e: app.navigate(ROUTE_TASKS)),
+                         app.source_button(),
                          ft.Container(width=APPBAR_RIGHT_GAP)],
             ),
             controls=[content],

@@ -220,10 +220,10 @@ class AccountPage:
                 leading=app.nav_leading(on_back=back),
                 leading_width=APPBAR_LEADING_WIDTH,
                 # 登录后右上角提供刷新按钮：主动重新拉取头像 / 状态 / 收藏
-                actions=[ft.IconButton(ft.Icons.REFRESH,
-                                       tooltip=self.t("btn_refresh_account"),
-                                       on_click=lambda e: app.refresh_account_data())]
-                if logged_in else None,
+                actions=([ft.IconButton(ft.Icons.REFRESH,
+                                        tooltip=self.t("btn_refresh_account"),
+                                        on_click=lambda e: app.refresh_account_data())]
+                         if logged_in else []) + [app.source_button()],
             ),
             controls=[content],
             padding=12,
