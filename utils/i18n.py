@@ -215,6 +215,9 @@ _STRINGS = {
                       "不会退出登录，也不影响已保存的配置与下载任务。",
         "btn_clear_cache": "清除缓存",
         "status_cache_cleared": "缓存已清除",
+        "btn_clear_hotfix": "清除补丁",
+        "hotfix_clear_confirm_title": "清除热更补丁",
+        "hotfix_clear_confirm_body": "清除后已安装的热更补丁会被删除，应用将自动重启。确定继续吗？",
 
         # 浏览设置
         "section_browse": "浏览设置",
@@ -271,6 +274,21 @@ _STRINGS = {
         "btn_stop_update": "停止更新",
         "btn_background_update": "后台更新",
         "status_update_stopped": "已停止下载更新",
+
+        # 热更补丁 / 公告
+        "hotfix_failed_title": "热更补丁加载失败",
+        "hotfix_failed_body": "热更补丁未能正常加载，为避免异常，程序需要重新启动。\n错误：{error}",
+        "hotfix_failed_hint": "补丁已多次加载失败，建议先清除补丁再重启。",
+        "btn_hotfix_retry": "重试",
+        "btn_hotfix_clear": "清除补丁",
+        "hotfix_ready_title": "资源更新已就绪",
+        "hotfix_ready_body": "资源版本 {version} 已就绪，重启后生效。",
+        "btn_restart_now": "立即重启",
+        "btn_later": "稍后",
+        "notice_title_default": "公告",
+        "notice_mute_checkbox": "下次更新前不再弹出",
+        "btn_notice_ok": "确定",
+        "btn_notice_view": "查看详情",
 
         # 导入 / 导出
         "export_dialog_title": "导出配置",
@@ -349,6 +367,7 @@ _STRINGS = {
         # 设置页底部的「关于」（原帮助页内容）
         "about_title": "关于",
         "help_version": "版本",
+        "help_res_version": "资源版本",
         "help_author": "作者",
         "help_project": "项目地址",
         "help_license": "分发协议",
@@ -658,6 +677,9 @@ _STRINGS = {
                       "不會登出，也不影響已儲存的設定與下載任務。",
         "btn_clear_cache": "清除快取",
         "status_cache_cleared": "快取已清除",
+        "btn_clear_hotfix": "清除補丁",
+        "hotfix_clear_confirm_title": "清除熱更補丁",
+        "hotfix_clear_confirm_body": "清除後已安裝的熱更補丁會被刪除，程式將自動重新啟動。確定要繼續嗎？",
 
         # 瀏覽設定
         "section_browse": "瀏覽設定",
@@ -714,6 +736,21 @@ _STRINGS = {
         "btn_stop_update": "停止更新",
         "btn_background_update": "背景下載",
         "status_update_stopped": "已停止下載更新",
+
+        # 熱更補丁 / 公告
+        "hotfix_failed_title": "熱更補丁載入失敗",
+        "hotfix_failed_body": "熱更補丁未能正常載入，為避免異常，程式需要重新啟動。\n錯誤：{error}",
+        "hotfix_failed_hint": "補丁已多次載入失敗，建議先清除補丁再重新啟動。",
+        "btn_hotfix_retry": "重試",
+        "btn_hotfix_clear": "清除補丁",
+        "hotfix_ready_title": "資源更新已就緒",
+        "hotfix_ready_body": "資源版本 {version} 已就緒，重新啟動後生效。",
+        "btn_restart_now": "立即重新啟動",
+        "btn_later": "稍後",
+        "notice_title_default": "公告",
+        "notice_mute_checkbox": "下次更新前不再彈出",
+        "btn_notice_ok": "確定",
+        "btn_notice_view": "查看詳情",
 
         "export_dialog_title": "匯出設定",
         "import_dialog_title": "選擇要匯入的設定檔",
@@ -791,6 +828,7 @@ _STRINGS = {
         # 設定頁底部的「關於」（原說明頁內容）
         "about_title": "關於",
         "help_version": "版本",
+        "help_res_version": "資源版本",
         "help_author": "作者",
         "help_project": "專案位址",
         "help_license": "分發條款",
@@ -1102,6 +1140,9 @@ _STRINGS = {
                       "leaves saved configuration and download tasks untouched.",
         "btn_clear_cache": "Clear Cache",
         "status_cache_cleared": "Cache cleared",
+        "btn_clear_hotfix": "Remove patch",
+        "hotfix_clear_confirm_title": "Remove hotfix patch",
+        "hotfix_clear_confirm_body": "The installed hotfix patch will be deleted and the app will restart automatically. Continue?",
 
         # Browsing
         "section_browse": "Browsing",
@@ -1166,6 +1207,21 @@ _STRINGS = {
         "btn_stop_update": "Stop update",
         "btn_background_update": "Update in background",
         "status_update_stopped": "Update download stopped",
+
+        # Hotfix patch / notice
+        "hotfix_failed_title": "Failed to load hotfix patch",
+        "hotfix_failed_body": "The hotfix patch could not be loaded. To avoid trouble, the app needs to restart.\nError: {error}",
+        "hotfix_failed_hint": "The patch has failed to load several times; removing it before restart is recommended.",
+        "btn_hotfix_retry": "Retry",
+        "btn_hotfix_clear": "Remove patch",
+        "hotfix_ready_title": "Resource update ready",
+        "hotfix_ready_body": "Resource version {version} is ready and takes effect after a restart.",
+        "btn_restart_now": "Restart now",
+        "btn_later": "Later",
+        "notice_title_default": "Announcement",
+        "notice_mute_checkbox": "Do not show again before the next update",
+        "btn_notice_ok": "OK",
+        "btn_notice_view": "View details",
 
         "export_dialog_title": "Export Configuration",
         "import_dialog_title": "Select a configuration file to import",
@@ -1245,6 +1301,7 @@ _STRINGS = {
         # About (moved to the bottom of the settings page)
         "about_title": "About",
         "help_version": "Version",
+        "help_res_version": "Resource version",
         "help_author": "Author",
         "help_project": "Project",
         "help_license": "License",

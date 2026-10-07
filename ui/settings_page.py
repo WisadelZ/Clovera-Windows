@@ -24,6 +24,7 @@
 
 import flet as ft
 
+from core import hotfix
 from core.config import conf_path
 from core.constants import (APP_AUTHOR, APP_NAME, APP_VERSION, APPBAR_LEADING_WIDTH,
                             COLOR_OK, ISSUES_URL, LICENSE_NAME, LICENSE_URL,
@@ -130,8 +131,12 @@ class SettingsPage:
         # ---- 缓存管理 ----
         cache_section = self._section(
             t("section_cache"), t("desc_cache"),
-            ft.Row([ft.Button(t("btn_clear_cache"), icon=ft.Icons.DELETE_SWEEP,
-                              on_click=self._on_clear_cache)], spacing=12),
+            ft.Row([
+                ft.Button(t("btn_clear_cache"), icon=ft.Icons.DELETE_SWEEP,
+                          on_click=self._on_clear_cache),
+                ft.Button(t("btn_clear_hotfix"), icon=ft.Icons.RESTORE,
+                          on_click=self._on_clear_hotfix),
+            ], spacing=12, wrap=True),
         )
 
         content = ft.Column([
@@ -182,6 +187,8 @@ class SettingsPage:
         about_card = self._card(ft.Column([
             self._about_row(t("help_version"), self._about_value(
                 "%s v%s" % (APP_NAME, APP_VERSION))),
+            self._about_row(t("help_res_version"),
+                            self._about_value(str(hotfix.res_version()))),
             self._about_row(t("help_author"), self._about_value(APP_AUTHOR)),
             self._about_row(t("help_project"), self._about_link(PROJECT_URL)),
             self._about_row(t("help_license"), self._about_link(LICENSE_URL, LICENSE_NAME)),
@@ -266,6 +273,24 @@ class SettingsPage:
     def _on_clear_cache(self, e):
         """清除运行期间产生的内存缓存（不退出登录、不影响配置与下载任务）。"""
         self.app.clear_cache()
+
+    def _on_clear_hotfix(self, e):
+        """清除热更补丁：先确认，确认后清除补丁并强制重启应用。"""
+        page = self.app.page
+
+        def confirm(ev):
+            page.pop_dialog()
+            self.app.clear_hotfix()
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("hotfix_clear_confirm_title")),
+            content=ft.Text(self.t("hotfix_clear_confirm_body"), size=12, selectable=True),
+            actions=[
+                ft.TextButton(self.t("btn_cancel"),
+                              on_click=lambda ev: page.pop_dialog()),
+                ft.TextButton(self.t("btn_confirm"), on_click=confirm),
+            ],
+        ))
 
     def _on_auto_login_change(self, e):
         """自动登录开关：立即写盘，下次启动生效。"""

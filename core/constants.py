@@ -17,7 +17,7 @@
 """
 
 APP_NAME = "jm2pdf"
-APP_VERSION = "2.4.4"
+APP_VERSION = "2.4.4-fix.1"
 
 # 项目信息（帮助页展示用）
 APP_AUTHOR = "WisadelZ"
@@ -31,7 +31,17 @@ UPDATE_REPO = "WisadelZ/jm2pdf"
 UPDATE_RELEASES_URL = PROJECT_URL + "/releases"
 # 更新清单（私有域名上的 update.json）：镜像加速节点、网盘链接、各平台 Release 页
 # 结构、字段规则与拼接方式见仓库外层的《UPDATE-JSON.md》
-UPDATE_MANIFEST_URL = "http://getproxy.wisadelz.cn/update.json"
+UPDATE_MANIFEST_URL = "https://getproxy.wisadelz.cn/update.json"
+
+# 热更补丁清单（hotfix.json）：按平台 / 软件版本区间分发运行时补丁
+# 结构：{"schema_version":1,"packs":[{"pack_id","platform","app_min","app_max","res_version","file","url","sha256","note"}]}
+HOTFIX_MANIFEST_URL = "https://getproxy.wisadelz.cn/hotfix.json"
+
+# 服务端公告（notice.json）：启动后静默拉取，按需弹窗
+NOTICE_URL = "https://getproxy.wisadelz.cn/notice.json"
+
+# 内置基线资源版本：没有任何热更补丁时对外汇报的资源版本号
+RES_VERSION_BASE = 1
 
 # 默认窗口尺寸
 WINDOW_WIDTH = 660

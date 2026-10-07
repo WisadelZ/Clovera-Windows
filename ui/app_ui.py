@@ -37,6 +37,9 @@ from core import account as account_store
 from core import checkin
 from core import config as conf_mod
 from core import favorite
+from core import hotfix
+from core import jmcompat
+from core import notice as notice_mod
 from core import sources as sources_mod
 from core import updater
 from core.config import THEME_MODES
@@ -71,6 +74,10 @@ SOURCE_DIALOG_WIDTH = 320
 SOURCE_DIALOG_MAX_HEIGHT = 240
 # 启动后延迟多久做自动检查（等界面完全起来再用后台线程检查，避免抢首帧）
 AUTO_UPDATE_DELAY = 2.5
+# 公告比自动更新稍晚一点拉取，尽量避免两个弹窗同一时刻叠加
+NOTICE_DELAY = 3.0
+# 热更补丁加载失败累计到这个次数后，把「清除补丁」作为主按钮并给出提示
+HOTFIX_CLEAR_HINT_COUNT = 3
 # 进度刷新最小间隔（秒），避免高频 page.update() 拖慢界面
 UPDATE_PROGRESS_INTERVAL = 0.2
 # 更新过程里的临时文件后缀（下载完再改名为正式 exe）
@@ -258,16 +265,31 @@ class AppUI:
         # 更新：检查阶段并行探测到的源时延（供「请选择下载路径」弹窗展示）
         self._update_sources = []
         self._update_probing = False
+        # 热更补丁：启动装载结果 (status, message)，build 后据此决定是否弹错误窗
+        self._hotfix_status = ("none", "")
         # 清掉上次「自我替换」留下的 .old 残留：进程活着时那个文件删不掉，只能等下次启动
         _clean_update_leftovers()
 
         self._setup_window()
         self._setup_logging()
         self._restore_queue()
+        # 响应兼容层与热更补丁：必须在任何 jmcomic 客户端创建之前完成
+        # 两者都必须兜底：补丁 / 兼容层的任何异常都绝不能让程序启动失败
+        try:
+            jmcompat.install()
+        except Exception as exc:   # noqa: BLE001  失败只记日志，按「未应用」处理
+            logging.getLogger("jmcomic").warning(
+                "响应兼容层装载失败：%s", exc, extra={"topic": "jm2pdf.compat"})
+        try:
+            self._hotfix_status = hotfix.load_at_startup()
+        except Exception as exc:   # noqa: BLE001  启动装载异常按 error 处理，照样走失败弹窗
+            self._hotfix_status = ("error", "%s: %s" % (type(exc).__name__, exc))
         page.on_route_change = self._on_route_change
         self.build()
+        self._maybe_hotfix_error()
         self._maybe_auto_checkin()
         self._maybe_auto_update()
+        self._maybe_notice()
         self._maybe_load_sources()
 
     # ------------------------------------------------------------------
@@ -1348,13 +1370,47 @@ class AppUI:
             if manual:
                 self._show_no_source_dialog()
             return
-        if release is None or not updater.is_newer(release["version"], APP_VERSION):
-            # 自动更新时保持静默，不打扰用户
-            if manual:
-                self._show_message_dialog(self.t("section_update"),
-                                          self.t("update_no_update_body", version=APP_VERSION))
+        if release is not None and updater.is_newer(release["version"], APP_VERSION):
+            # 有软件更新：完全走原流程，忽略补丁（旧补丁随下次启动的版本校验自然弃用）
+            self._show_update_dialog(release, source)
             return
-        self._show_update_dialog(release, source)
+        # 没有软件更新：检查是否有资源（热更补丁）更新
+        updated_res = self._check_hotfix()
+        if updated_res is not None:
+            self._show_hotfix_ready_dialog(updated_res)
+            return
+        # 软件与资源都没有更新：自动更新时保持静默，手动检查才提示「已是最新版本」
+        if manual:
+            self._show_message_dialog(self.t("section_update"),
+                                      self.t("update_no_update_body", version=APP_VERSION))
+
+    def _check_hotfix(self):
+        """没有软件更新时检查热更补丁：命中并安装成功返回新资源版本号，否则 None。
+
+        任何失败（无命中 / 网络 / 403 / JSON 非法 / 校验失败）都静默，
+        不影响原有的「已是最新版本」提示。
+        """
+        pack = hotfix.fetch_update(hotfix.res_version())
+        if pack is None:
+            return None
+        if not hotfix.install_pack(pack):
+            return None
+        return pack["res_version"]
+
+    def _show_hotfix_ready_dialog(self, res_version):
+        """资源更新安装成功：提示新的资源版本，提供「立即重启 / 稍后」。"""
+        self._push_dialog(ft.AlertDialog(
+            title=ft.Text(self.t("hotfix_ready_title"), size=16),
+            content=self._dialog_content(
+                ft.Text(self.t("hotfix_ready_body", version=res_version), size=12,
+                        selectable=True)),
+            actions=[
+                ft.TextButton(self.t("btn_later"),
+                              on_click=lambda e: self._close_update_dialog()),
+                ft.TextButton(self.t("btn_restart_now"),
+                              on_click=lambda e: self._restart_application()),
+            ],
+        ))
 
     # ---- 选择下载路径（用户自己挑源，不再由程序闷头选） ----
     def _show_source_dialog(self, release, asset):
@@ -1744,6 +1800,126 @@ class AppUI:
             webbrowser.open(url)
         except Exception:
             pass
+
+    # ------------------------------------------------------------------
+    # 热更补丁 / 公告
+    # ------------------------------------------------------------------
+    def _maybe_hotfix_error(self):
+        """热更补丁加载失败：build 完成后立刻弹**模态**窗，只给「重试 / 清除补丁」两个动作。
+
+        两个动作都会在完成后重启应用 —— 绝不带着半加载状态继续使用。
+        失败累计达到 [HOTFIX_CLEAR_HINT_COUNT] 次时，把「清除补丁」作为主按钮并给出提示。
+        """
+        status, message = self._hotfix_status
+        if status != "error":
+            return
+        count = hotfix.failure_count()
+        prefer_clear = count >= HOTFIX_CLEAR_HINT_COUNT
+        body = self.t("hotfix_failed_body", error=message)
+        if prefer_clear:
+            body = body + "\n" + self.t("hotfix_failed_hint")
+
+        retry = ft.TextButton(self.t("btn_hotfix_retry"),
+                              on_click=lambda e: self._restart_application())
+        if prefer_clear:
+            clear = ft.FilledButton(self.t("btn_hotfix_clear"),
+                                    on_click=lambda e: self.clear_hotfix())
+            actions = [retry, clear]
+        else:
+            clear = ft.TextButton(self.t("btn_hotfix_clear"),
+                                  on_click=lambda e: self.clear_hotfix())
+            actions = [retry, clear]
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(self.t("hotfix_failed_title"), size=16),
+            content=self._dialog_content(ft.Text(body, size=12, selectable=True)),
+            actions=actions,
+        )
+        self.page.show_dialog(dialog)
+
+    def clear_hotfix(self):
+        """清除已安装的热更补丁并重启应用（设置页按钮与补丁失败弹窗共用）。"""
+        try:
+            hotfix.clear()
+        except Exception:          # noqa: BLE001  清除失败也照常重启，避免半加载残留
+            pass
+        self._restart_application()
+
+    def _restart_application(self):
+        """重启应用：先拉起新进程，再关闭当前窗口并退出（复用更新流程的套路）。
+
+        源码运行时用「解释器 + app.py」重新拉起；打包后直接拉起自身 exe。
+        """
+        self.queue.shutdown()
+        exe = os.path.abspath(sys.executable)
+        if getattr(sys, "frozen", False):
+            _launch_detached(exe)
+        else:
+            script = os.path.join(conf_mod.app_dir(), "app.py")
+            if os.path.isfile(script):
+                try:
+                    subprocess.Popen(
+                        [exe, script], cwd=os.path.dirname(script),
+                        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+                        close_fds=True)
+                except OSError:
+                    pass
+        self._destroy_window()
+        # 新进程启动要一两秒，这段时间本进程已退出，不会两个实例抢配置；
+        # 万一没拉起来也照常退出，避免带着半加载状态继续用（用户可手动重开）
+        threading.Timer(UPDATE_EXIT_DELAY, lambda: os._exit(0)).start()
+
+    def _maybe_notice(self):
+        """启动后按 [NOTICE_DELAY] 延迟拉一次公告（静默失败，不需要任何设置开关）。"""
+        timer = threading.Timer(NOTICE_DELAY, self._notice_tick)
+        timer.daemon = True
+        timer.start()
+
+    def _notice_tick(self):
+        """公告拉取入口：交给 Flet 的后台线程执行（不阻塞界面）。"""
+        try:
+            self.page.run_thread(self._notice_worker)
+        except Exception:          # noqa: BLE001  界面已关等情况静默
+            pass
+
+    def _notice_worker(self):
+        """后台线程：拉公告，命中且未被静音才弹窗；任何异常都不打扰用户。"""
+        try:
+            notice = notice_mod.fetch()
+        except Exception:          # noqa: BLE001
+            return
+        if not notice:
+            return
+        try:
+            if not notice_mod.should_show(notice):
+                return
+        except Exception:          # noqa: BLE001
+            return
+        self._show_notice_dialog(notice)
+
+    def _show_notice_dialog(self, notice):
+        """公告弹窗：正文可滚动，左下角复选框、右下角「确定」。"""
+        title = str(notice.get("title") or "").strip() or self.t("notice_title_default")
+        body = notice_mod.pick_content(notice, self.i18n.language)
+        mute = ft.Checkbox(label=self.t("notice_mute_checkbox"), value=False)
+
+        controls = [ft.Text(body, size=12, selectable=True)]
+        link = str(notice.get("link") or "").strip()
+        if link:
+            controls.append(ft.TextButton(self.t("btn_notice_view"), url=link))
+
+        def on_ok(e):
+            if mute.value:
+                notice_mod.save_muted(notice)
+            self.page.pop_dialog()
+
+        dialog = ft.AlertDialog(
+            title=ft.Text(title, size=16),
+            content=self._dialog_content(*controls),
+            actions=[mute, ft.TextButton(self.t("btn_notice_ok"), on_click=on_ok)],
+            actions_alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        )
+        self.page.show_dialog(dialog)
 
     # ------------------------------------------------------------------
     # 关窗

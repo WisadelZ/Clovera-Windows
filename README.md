@@ -1,4 +1,4 @@
-# Jm2PDF v2.4.4 - jmcomic本子探索、在线浏览与下载工具 📚
+# Jm2PDF v2.4.4-fix.1 - jmcomic本子探索、在线浏览与下载工具 📚
 
 一个开源免费的jmcomic本子探索、下载与 PDF 合并工具，支持关键词搜索、账号登录、收藏夹、批量操作和邮件推送。
 
@@ -27,7 +27,7 @@
 ### 方式一：使用预编译版本（推荐）
 
 1. 访问 [Releases](https://github.com/WisadelZ/jm2pdf/releases) 页面
-2. 下载最新的 `jm2pdf-v2.4.4.exe`
+2. 下载最新的 `jm2pdf-v2.4.4-fix.1.exe`
 3. 双击运行，输入本子 ID 即可开始使用
 
 ### 方式二：从源码构建

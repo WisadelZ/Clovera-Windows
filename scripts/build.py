@@ -28,6 +28,7 @@ PyInstaller 会依据 app.py 的 import 关系自动收集这些模块，无需�
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,10 @@ sys.path.insert(0, PROJECT_ROOT)
 from core.constants import APP_NAME, APP_VERSION  # noqa: E402
 
 EXE_NAME = "%s-v%s" % (APP_NAME, APP_VERSION)
+
+# Windows 的文件 / 产品版本字段只接受「点分数字」（不能带 -fix 之类后缀），
+# 故从 APP_VERSION 抽数字派生：2.4.4-fix.1 → 2.4.4.1
+FILE_VERSION = ".".join(re.findall(r"\d+", APP_VERSION)[:4]) or "0.0.0.0"
 
 
 def find_flet_cli():
@@ -59,8 +64,8 @@ ARGS = [
     "--icon", os.path.join(PROJECT_ROOT, "assets", "icon.ico"),
     "--distpath", DIST_DIR,
     "--product-name", "Jm2PDF",
-    "--product-version", APP_VERSION,
-    "--file-version", APP_VERSION,
+    "--product-version", FILE_VERSION,
+    "--file-version", FILE_VERSION,
     "--company-name", "WisadelZ",
     "--copyright", "Copyright (C) 2026 WisadelZ, GPL-3.0-or-later",
     "--file-description", "Jm2PDF - comic downloader & PDF merger",
