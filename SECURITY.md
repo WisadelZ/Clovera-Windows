@@ -1,9 +1,9 @@
 # 安全策略
 
-本文件说明 Jm2PDF 的安全边界、数据处理方式以及漏洞报告流程。
+本文件说明 Clovera 的安全边界、数据处理方式以及漏洞报告流程。
 
 - 当前版本：v2.4.4-fix.1（版本号取自 `core/constants.py` 的 `APP_VERSION`）
-- 项目地址：https://github.com/WisadelZ/jm2pdf
+- 项目地址：https://github.com/WisadelZ/Clovera-Windows
 - 许可证：GPL-3.0-or-later
 
 ## 支持的版本
@@ -17,7 +17,7 @@
 
 ## 报告安全漏洞
 
-优先通过 GitHub Issues 反馈：https://github.com/WisadelZ/jm2pdf/issues
+优先通过 GitHub Issues 反馈：https://github.com/WisadelZ/Clovera-Windows/issues
 
 - 提交时请说明：影响版本、复现步骤、预期与实际结果、可能的影响范围。
 - **请勿在 Issue 中粘贴真实凭据**（账号密码、邮箱授权码、Cookie 等）。如果问题必须依赖敏感信息才能复现，请先只描述问题，等待维护者给出私下的沟通方式。
@@ -25,7 +25,7 @@
 
 ## 安全边界（威胁模型）
 
-Jm2PDF 是一个**本地桌面工具**，不是服务端程序，也没有网络服务端口：
+Clovera 是一个**本地桌面工具**，不是服务端程序，也没有网络服务端口：
 
 - 无后端服务、无遥测、无自动更新、无后台常驻进程；不收集、不上传任何用户数据。
 - 所有请求都由用户在本机发出，程序的权限等同于运行它的 Windows 账户权限。
@@ -88,7 +88,7 @@ Jm2PDF 是一个**本地桌面工具**，不是服务端程序，也没有网络
 
 ## 发布包与供应链
 
-- 请从官方渠道获取程序：Releases 页面 https://github.com/WisadelZ/jm2pdf/releases 。不要从第三方站点下载 `jm2pdf-*.exe`。
+- 请从官方渠道获取程序：Releases 页面 https://github.com/WisadelZ/Clovera-Windows/releases 。不要从第三方站点下载 `Clovera-Windows-*.exe`。
 - 预编译 exe 由 `scripts/build.py` 调用 `flet pack`（PyInstaller）自行打包，**未做代码签名**，Windows 可能提示来源不明；请在确认来源后再运行。
 - 依赖清单见 `requirements.txt`：`jmcomic`、`pyyaml`、`pillow`、`img2pdf`、`pikepdf`、`pycryptodome`、`flet`。从源码构建时请使用官方 PyPI 源安装，并建议固定依赖版本后自行审计。
 - 上游依赖若出现漏洞，请向对应上游项目报告；本项目会通过更新依赖版本跟进。

@@ -40,7 +40,7 @@ _STRINGS = {
     # ------------------------------------------------------------------
     LANG_ZH_CN: {
         # 窗口标题：程序名 + 版本号 + 作者署名（与语言无关，三语保持一致）
-        "window_title": "jm2pdf v{version} - by WisadelZ",
+        "window_title": "Clovera v{version} - by WisadelZ",
 
         # 工具栏
         "btn_download": "下载",
@@ -512,7 +512,7 @@ _STRINGS = {
     # ------------------------------------------------------------------
     LANG_ZH_TW: {
         # 視窗標題：程式名 + 版本號 + 作者署名（與語言無關，三語保持一致）
-        "window_title": "jm2pdf v{version} - by WisadelZ",
+        "window_title": "Clovera v{version} - by WisadelZ",
 
         "btn_download": "下載",
         "btn_account": "帳號",
@@ -973,7 +973,7 @@ _STRINGS = {
     # ------------------------------------------------------------------
     LANG_EN: {
         # Window title: app name + version + author (same in every language)
-        "window_title": "jm2pdf v{version} - by WisadelZ",
+        "window_title": "Clovera v{version} - by WisadelZ",
 
         "btn_download": "Download",
         "btn_account": "Account",

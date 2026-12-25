@@ -1,4 +1,4 @@
-# Jm2PDF v2.4.4-fix.1 - jmcomic本子探索、在线浏览与下载工具 📚
+# Clovera v2.4.4-fix.1 - jmcomic本子探索、在线浏览与下载工具（Windows 版）📚
 
 一个开源免费的jmcomic本子探索、下载与 PDF 合并工具，支持关键词搜索、账号登录、收藏夹、批量操作和邮件推送。
 
@@ -26,16 +26,16 @@
 
 ### 方式一：使用预编译版本（推荐）
 
-1. 访问 [Releases](https://github.com/WisadelZ/jm2pdf/releases) 页面
-2. 下载最新的 `jm2pdf-v2.4.4-fix.1.exe`
+1. 访问 [Releases](https://github.com/WisadelZ/Clovera-Windows/releases) 页面
+2. 下载最新的 `Clovera-Windows-v2.4.4-fix.1.exe`
 3. 双击运行，输入本子 ID 即可开始使用
 
 ### 方式二：从源码构建
 
 ```bash
 # 克隆仓库
-git clone https://github.com/WisadelZ/jm2pdf.git
-cd jm2pdf
+git clone https://github.com/WisadelZ/Clovera-Windows.git
+cd Clovera-Windows
 
 # 安装依赖
 python -m pip install -r requirements.txt
@@ -180,7 +180,7 @@ python scripts/build.py
 ## 📁 项目结构
 
 ```
-jm2pdf/
+Clovera-Windows/
 ├── app.py                      # 程序入口（仅创建窗口）
 ├── requirements.txt            # 依赖清单
 ├── LICENSE                     # 许可证指引（GPLv3）
@@ -264,7 +264,7 @@ mail:
 
 ## 🙏 反馈与建议
 
-**本仓库只接受 Issue**：有功能需求或问题反馈，请到 [Issues](https://github.com/WisadelZ/jm2pdf/issues) 提交。
+**本仓库只接受 Issue**：有功能需求或问题反馈，请到 [Issues](https://github.com/WisadelZ/Clovera-Windows/issues) 提交。
 
 **不接受 Fork 与 Pull Request** —— 本仓库不合并第三方改动，问题与需求统一在 Issue 里沟通，由维护者处理。
 

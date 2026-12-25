@@ -80,7 +80,7 @@ PROBE_TIMEOUT = 8.0
 REQUEST_TIMEOUT = 15
 DOWNLOAD_TIMEOUT = 30
 # GitHub 要求带 User-Agent，否则直接 403
-_HEADERS = {"User-Agent": "jm2pdf-updater", "Accept": "application/vnd.github+json"}
+_HEADERS = {"User-Agent": "clovera-windows-updater", "Accept": "application/vnd.github+json"}
 
 
 class UpdateCancelled(Exception):

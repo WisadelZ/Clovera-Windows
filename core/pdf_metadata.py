@@ -41,7 +41,7 @@ def build_docinfo(album, photo):
     docinfo = {
         "title": album.name,
         "author": ", ".join(album.authors or []),
-        "creator": "jm2pdf v%s" % APP_VERSION,
+        "creator": "Clovera v%s" % APP_VERSION,
         # keywords 必须是 list，且元素内不能有逗号：img2pdf 内部用逗号拼接
         "keywords": [
             "%s:%s" % (_KEY_ID, album.album_id),

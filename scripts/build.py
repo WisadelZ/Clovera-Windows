@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""jm2pdf 打包脚本：使用 flet pack（封装 PyInstaller）生成单文件 exe。
+"""Clovera 打包脚本：使用 flet pack（封装 PyInstaller）生成单文件 exe。
 
 脚本位于 scripts/ 目录，项目根目录（app.py、core/、ui/、utils/ 所在处）为其上一级。
 
@@ -40,9 +40,9 @@ PORTABLE_FLET = os.path.join(WORKSPACE_ROOT, "python", "Scripts", "flet.exe")
 DIST_DIR = os.path.join(PROJECT_ROOT, "dist")
 
 sys.path.insert(0, PROJECT_ROOT)
-from core.constants import APP_NAME, APP_VERSION  # noqa: E402
+from core.constants import APP_VERSION, ARTIFACT_PREFIX  # noqa: E402
 
-EXE_NAME = "%s-v%s" % (APP_NAME, APP_VERSION)
+EXE_NAME = "%s-v%s" % (ARTIFACT_PREFIX, APP_VERSION)
 
 # Windows 的文件 / 产品版本字段只接受「点分数字」（不能带 -fix 之类后缀），
 # 故从 APP_VERSION 抽数字派生：2.4.4-fix.1 → 2.4.4.1
@@ -63,12 +63,12 @@ ARGS = [
     "--name", EXE_NAME,
     "--icon", os.path.join(PROJECT_ROOT, "assets", "icon.ico"),
     "--distpath", DIST_DIR,
-    "--product-name", "Jm2PDF",
+    "--product-name", "Clovera",
     "--product-version", FILE_VERSION,
     "--file-version", FILE_VERSION,
     "--company-name", "WisadelZ",
     "--copyright", "Copyright (C) 2026 WisadelZ, GPL-3.0-or-later",
-    "--file-description", "Jm2PDF - comic downloader & PDF merger",
+    "--file-description", "Clovera - comic downloader & PDF merger",
     "-y",
 ]
 

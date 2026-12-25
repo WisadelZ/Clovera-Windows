@@ -27,7 +27,7 @@ import yaml
 CONF_FILENAME = "conf.yml"
 CONFIG_DIRNAME = "config"
 
-CONF_HEADER = """# Jm2PDF 配置文件
+CONF_HEADER = """# Clovera 配置文件
 # 界面中的任何修改都会自动同步保存到本文件；也可手动编辑后重启程序生效。
 # 相对路径基于程序（exe）所在目录解析。
 

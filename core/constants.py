@@ -16,18 +16,19 @@
 """全局常量：应用元信息、窗口尺寸、状态颜色、路由、界面字体。
 """
 
-APP_NAME = "jm2pdf"
+APP_NAME = "Clovera"
+ARTIFACT_PREFIX = "Clovera-Windows"
 APP_VERSION = "2.4.4-fix.1"
 
 # 项目信息（帮助页展示用）
 APP_AUTHOR = "WisadelZ"
-PROJECT_URL = "https://github.com/WisadelZ/jm2pdf"
+PROJECT_URL = "https://github.com/WisadelZ/Clovera-Windows"
 ISSUES_URL = PROJECT_URL + "/issues"
 LICENSE_NAME = "GPL-3.0-or-later"
 LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 # 软件更新：GitHub Release 仓库与发布页（仅作兜底，正常以更新清单为准）
-UPDATE_REPO = "WisadelZ/jm2pdf"
+UPDATE_REPO = "WisadelZ/Clovera-Windows"
 UPDATE_RELEASES_URL = PROJECT_URL + "/releases"
 # 更新清单（私有域名上的 update.json）：镜像加速节点、网盘链接、各平台 Release 页
 # 结构、字段规则与拼接方式见仓库外层的《UPDATE-JSON.md》

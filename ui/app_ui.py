@@ -43,7 +43,7 @@ from core import notice as notice_mod
 from core import sources as sources_mod
 from core import updater
 from core.config import THEME_MODES
-from core.constants import (APP_VERSION, COLOR_ERR, COLOR_IDLE, COLOR_OK,
+from core.constants import (APP_VERSION, ARTIFACT_PREFIX, COLOR_ERR, COLOR_IDLE, COLOR_OK,
                             ROUTE_ACCOUNT, ROUTE_ALBUM, ROUTE_DOWNLOAD, ROUTE_EXPLORER,
                             ROUTE_FAVORITE, ROUTE_MAIN, ROUTE_SETTINGS,
                             ROUTE_TASKS, UI_FONT_FAMILY, UPDATE_RELEASES_URL,
@@ -85,7 +85,7 @@ UPDATE_TEMP_SUFFIX = ".download"
 # 自我替换时旧 exe 的暂存后缀（进程活着时删不掉，留到下次启动清理）
 UPDATE_OLD_SUFFIX = ".old"
 # 新版先落到这个名字（与正在运行的 exe 无关），确认完整后再放回原名
-UPDATE_STAGED_NAME = "jm2pdf-new.exe"
+UPDATE_STAGED_NAME = "%s-new.exe" % ARTIFACT_PREFIX
 # 启动替换脚本后多久强制退出本进程（秒）
 UPDATE_EXIT_DELAY = 0.5
 
@@ -1678,7 +1678,7 @@ class AppUI:
         self._update_progress_tick = 0.0
         dest = os.path.join(
             conf_mod.app_dir(),
-            "jm2pdf-v%s.exe%s" % (release["version"], UPDATE_TEMP_SUFFIX))
+            "%s-v%s.exe%s" % (ARTIFACT_PREFIX, release["version"], UPDATE_TEMP_SUFFIX))
         try:
             used = updater.download_from(options, dest,
                                          on_progress=self._progress_cb(bar, text),
@@ -1771,7 +1771,7 @@ class AppUI:
 
     def _write_update_script(self, downloaded, version, error):
         """自我替换失败时的兜底：落一个替换脚本，请用户双击运行完成更新。"""
-        target = os.path.join(conf_mod.app_dir(), "jm2pdf-v%s.exe" % version)
+        target = os.path.join(conf_mod.app_dir(), "%s-v%s.exe" % (ARTIFACT_PREFIX, version))
         script = os.path.join(conf_mod.app_dir(), "update.bat")
         try:
             # 先把内容拼好再开文件：格式化出错要立刻报出来，而不是留下一个空脚本
