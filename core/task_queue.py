@@ -15,7 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """下载任务队列：任务状态机、调度线程、进度聚合与持久化。
 
-供 :class:`jm2pdf.ui.app_ui.AppUI` 使用；本模块不依赖 UI 框架，可单独测试。
+供 :class:`ui.app_ui.AppUI` 使用；本模块不依赖 UI 框架，可单独测试。
 
 设计要点：
 
